@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 global.window = {};
-for (const f of ['countries', 'elements', 'marine', 'space', 'myth', 'treasure']) require(path.join(__dirname, '../js/data', f + '.js'));
+for (const f of ['countries', 'elements', 'space', 'myth', 'treasure']) require(path.join(__dirname, '../js/data', f + '.js'));
 require(path.join(__dirname, '../js/engine.js'));
 const E = window.DRILLION.engine;
 
@@ -34,11 +34,12 @@ for (const [cat, list] of Object.entries(E.T)) {
 const tiny = Object.entries(sizes).filter(([, n]) => n < 5);
 console.log('distinct prompt keys:', Object.keys(sizes).length, ' (too small, skipped in play:', tiny.map(([k, n]) => k + '=' + n).join(' ') || 'none', ')');
 
-// Points drive depth: 100 points per zone, linear metres inside each zone.
-check(E.depthFor(0) === 0 && E.depthFor(100) === 30 && E.depthFor(150) === 115, 'depth inside the first zones');
-check(E.depthFor(600) === 10000 && E.depthFor(700) === 10935 && E.depthFor(999) === 10935, 'depth at the bottom');
-check(E.zoneFor(0).id === 'reef' && E.zoneFor(99).id === 'reef' && E.zoneFor(100).id === 'sun' && E.zoneFor(650).id === 'deep' && E.zoneFor(700).id === 'deep', 'zone thresholds');
-check(E.rankFor(700) === 'KING OF THE DEEP' && E.rankFor(350) === 'ANGLERFISH', 'ranks by zone');
+// Points drive depth through real layers; 500 points reaches the far side (China).
+check(E.CHINA_PTS === 500 && E.depthFor(0) === 0 && E.depthFor(50) === 2, 'soil is 2 m deep');
+check(E.depthFor(120) === 35000 && E.depthFor(400) === 6371000 && E.depthFor(500) === 12742000 && E.depthFor(650) === 12742000, 'crust, centre, far side');
+check(E.zoneFor(0).id === 'soil' && E.zoneFor(49).id === 'soil' && E.zoneFor(50).id === 'crust' && E.zoneFor(399).id === 'inner' && E.zoneFor(450).id === 'far' && E.zoneFor(700).id === 'far', 'layer thresholds');
+check(E.posFor(0) === 0 && E.posFor(25) === 0.5 && E.posFor(500) === 7 && E.posFor(700) === 7, 'positions');
+check(E.rankFor(500) === 'WORLD DIGGER' && E.rankFor(10) === 'EARTHWORM', 'ranks');
 
 // Simulated dives: the zone follows the running total, prompts never repeat within a dive,
 // and even seven misses in a row (all prompts from one zone) still find fresh prompts.
@@ -54,7 +55,7 @@ for (let r = 0; r < 400; r++) {
     keys.push(p.key); seen.add(p.key);
     total = Math.min(E.MAX_PTS, total + [0, 30, 85, 100][style]);
   }
-  if (style === 3) check(total === 700 && E.depthFor(total) === 10935, 'perfect dive reaches the floor');
+  if (style === 3) check(total === 700 && E.depthFor(total) === 12742000, 'perfect dive reaches China');
 }
 console.log('unique prompts seen across 400 dives:', seen.size);
 // Rebuilding a saved prompt by key gives the same prompt.
@@ -73,18 +74,17 @@ function promptFor(key) {
 }
 const used = new Set();
 const cases = [
+  ['t-gem', 'Rubies', 'ok'], ['t-organic', 'Diamond', 'wrong'], ['b-old', 'Drachma', 'ok'], ['b-now', 'Doubloon', 'wrong'],
   ['c-nb-4', 'Germany', 'ok'], ['c-nb-4', 'burkino faso', 'ok'], ['c-nb-4', 'Portugal', 'wrong'], ['c-nb-4', 'England', 'retry'],
   ['c-nb-4', 'Paris', 'retry'], ['c-nb-4', 'xyzzy', 'retry'], ['c-ll-', 'Switzerland', 'ok'], ['c-ll-', 'France', 'wrong'],
   ['c-island', 'Japan', 'ok'], ['c-end-stan', 'Kazakstan', 'ok'], ['c-start-b', 'Holland', 'wrong'],
   ['k-south', 'Canberra', 'ok'], ['k-south', 'Sydney', 'retry'], ['k-south', 'London', 'wrong'], ['k-words', 'Buenos Aires', 'ok'],
   ['k-ll', 'Kiev', 'wrong'], ['k-ll', 'Ouagadougou', 'ok'], ['k-share', 'Mexico City', 'ok'], ['k-share', 'Tunis', 'ok'],
-  ['m-shark', 'great white', 'ok'], ['m-shark', 'hammerheads', 'ok'], ['m-shark', 'goldfish', 'retry'], ['m-shark', 'Orca', 'wrong'],
-  ['m-mammal', 'manatees', 'ok'], ['m-t', 'octopuses', 'ok'], ['m-a', 'lionfish', 'ok'], ['m-a', 'clownfish', 'wrong'],
   ['s-zodiac', 'Ophiuchus', 'ok'], ['s-zodiac', 'Scorpio', 'ok'], ['s-zodiac', 'Orion', 'wrong'], ['s-walk', 'Buzz Aldrin', 'ok'],
   ['s-walk', 'Michael Collins', 'wrong'], ['s-star', 'Betelguese', 'ok'],
   ['e-noble', 'Oganesson', 'ok'], ['e-noble', 'Hydrogen', 'wrong'], ['e-sym', 'Tungsten', 'ok'], ['e-sym', 'Aluminum', 'wrong'],
   ['y-sea', 'Poseidon', 'ok'], ['y-sea', 'Zeus', 'wrong'], ['y-olymp', 'Hestia', 'ok'], ['y-fly', 'pegasus', 'ok'],
-  ['t-gem', 'Diamonds', 'ok'], ['t-metal', 'Platinum', 'ok'], ['t-metal', 'Iron', 'wrong'], ['t-coin', 'Doubloons', 'ok'],
+  ['t-gem', 'Diamonds', 'ok'], ['b-metal', 'Platinum', 'ok'], ['b-metal', 'Iron', 'wrong'], ['b-coin', 'Doubloons', 'ok'],
 ];
 for (const [key, input, want] of cases) {
   const p = promptFor(key);
@@ -94,7 +94,7 @@ for (const [key, input, want] of cases) {
   else console.log(`  ${key.padEnd(12)} ${input.padEnd(16)} -> ${r.status}: ${r.message}`);
 }
 // Duplicate in the same dive is a retry.
-const p = promptFor('t-metal');
+const p = promptFor('b-metal');
 const u2 = new Set();
 const first = E.judge(p, 'gold', u2); u2.add(first.entity.id);
 check(E.judge(p, 'Gold', u2).status === 'retry', 'duplicate answer asks for another');

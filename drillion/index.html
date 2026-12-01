@@ -6,7 +6,7 @@
 <!-- BUILD:HEAD-START -->
 <title>Drillion</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="An 8-bit deep-sea trivia dive: seven depths, seven prompts, and the rarer your answer, the bigger your haul.">
+<meta name="description" content="An 8-bit trivia dig through the Earth: rare answers drill deeper, and 500 points digs all the way to China.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
@@ -17,9 +17,9 @@
 <!-- BUILD:BODY-START -->
 <main class="cabinet">
   <section class="viewport" aria-label="Dive camera">
-    <canvas id="scene" width="200" height="120" role="img" aria-label="Pixel-art view of the Drillion submarine in the ocean"></canvas>
+    <canvas id="scene" width="200" height="120" role="img" aria-label="Pixel-art cross-section of the Earth with the Drillion digging down"></canvas>
     <div class="hud" aria-hidden="true">
-      <span><span class="lbl">DEPTH</span> <span id="hud-depth">0</span>m</span>
+      <span><span class="lbl">DEPTH</span> <span id="hud-depth">0 m</span></span>
       <span><span class="lbl">PTS</span> <span id="hud-score">0</span></span>
     </div>
     <div class="zone-track" id="track" aria-hidden="true"></div>
@@ -34,7 +34,7 @@
       <ul class="rules">
         <li>7 prompts. <b>25 seconds</b> each.</li>
         <li>Rare answers score more, up to <b>100</b>.</li>
-        <li>Every <b>100 points</b> drills you one zone deeper.</li>
+        <li>Points drill you down. <b>500</b> digs all the way to China.</li>
       </ul>
       <button class="btn big" id="start" type="button">START DIVE</button>
       <div class="row split">
@@ -98,7 +98,6 @@
 
 <script src="js/data/countries.js"></script>
 <script src="js/data/elements.js"></script>
-<script src="js/data/marine.js"></script>
 <script src="js/data/space.js"></script>
 <script src="js/data/myth.js"></script>
 <script src="js/data/treasure.js"></script>

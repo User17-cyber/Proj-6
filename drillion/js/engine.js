@@ -1,6 +1,6 @@
 /* DRILLION engine: parses the data, builds prompts, matches answers and scores rarity.
    Rarity model: each entity has a fame score (1-100). Within the answers that fit a prompt,
-   the estimated share of divers who would think of an answer is 90% * (fame / topFame)^1.6.
+   the estimated share of diggers who would think of an answer is 90% * (fame / topFame)^1.6.
    Points = 100 - that share, so the most obvious answer is worth 10 and the obscure ones near 100. */
 (function () {
   'use strict';
@@ -96,7 +96,6 @@
   const elements = rows(D.elementsRaw).map((f) => ({
     z: +f[0], sym: f[1], name: f[2], aliases: list(f[3], ';'), cat: f[4], state: f[5], tags: f[6] || '', fame: +f[7],
   }));
-  const marine = rows(D.marineRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), group: f[2], tags: f[3] || '', fame: +f[4] }));
   const space = rows(D.spaceRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), type: f[2], tags: f[3] || '', fame: +f[4] }));
   const myth = rows(D.mythRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), culture: f[2], kind: f[3], dom: list(f[4], ' '), fame: +f[5] }));
   const gems = rows(D.gemsRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), colors: f[2] || '', tags: f[3] || '', fame: +f[4] }));
@@ -106,7 +105,6 @@
     countries: dataset('countries', 'a country', countries),
     capitals: dataset('capitals', 'a capital city', capitals),
     elements: dataset('elements', 'a chemical element', elements),
-    marine: dataset('marine', 'a sea creature', marine),
     space: dataset('space', 'a space object or space traveller', space),
     myth: dataset('myth', 'a figure from myth', myth),
     gems: dataset('gems', 'a gemstone', gems),
@@ -120,17 +118,10 @@
       const [city, ctry] = x.split('|');
       return [sq(city), `${city} isn't the capital of ${ctry}.`];
     })),
-    marine: new Map(list(D.notMarine, ';').map((x) => [sq(x), `${x[0].toUpperCase() + x.slice(1)} isn't in our sea-life log.`])),
   };
 
   // ---------- labels used in explanations ----------
   const CONT = { AF: 'Africa', AS: 'Asia', EU: 'Europe', NA: 'North America', SA: 'South America', OC: 'Oceania' };
-  const GROUP = {
-    shark: 'a shark', ray: 'a ray', whale: 'a whale', dolphin: 'a dolphin or porpoise', pinniped: 'a seal-type mammal',
-    sirenian: 'a sea cow', mammal: 'a mammal', reptile: 'a reptile', bird: 'a seabird', ceph: 'a cephalopod',
-    crust: 'a crustacean', mollusc: 'a mollusc', cnid: 'a jelly / coral relative', echino: 'an echinoderm',
-    invert: 'an invertebrate', fish: 'a fish',
-  };
   const ECAT = {
     am: 'an alkali metal', ae: 'an alkaline earth metal', tm: 'a transition metal', pt: 'a post-transition metal',
     md: 'a metalloid', nm: 'a nonmetal', ha: 'a halogen', ng: 'a noble gas', la: 'a lanthanide', ac: 'an actinide',
@@ -151,7 +142,6 @@
   const godlike = (e) => e.kind === 'god' || e.kind === 'titan';
   const spaceWhat = (e) => (e.type === 'moon' ? `a moon of ${MOONOF[e.tags[0]]}` : e.type === 'constellation' ? 'a constellation' : e.type === 'astronaut' ? 'a space traveller' : e.type === 'dwarf' ? 'a dwarf planet' : e.type === 'sun' ? 'our own star' : 'a ' + e.type);
   const mythWhat = (e) => `${e.name} is a ${CULT[e.culture]} ${KIND[e.kind]}.`;
-  const marineWhat = (e) => `${e.name} is ${GROUP[e.group]}.`;
 
   // Letters that start at least `min` names in a pool.
   function lettersWith(pool, min, key = (e) => e.name) {
@@ -162,32 +152,10 @@
 
   // ---------- prompt templates ----------
   // Each make() returns { key, text, test(entity, aliasNorm), fact(entity) } or null.
-  const T = { marine: [], countries: [], capitals: [], space: [], elements: [], myth: [], treasure: [] };
+  const T = { coins: [], gems: [], elements: [], myth: [], space: [], countries: [], capitals: [] };
   const add = (cat, ds, make, weight = 1) => T[cat].push({ ds, make, weight });
 
-  // Coral reef: sea life
-  const marineTag = (tag, text, why) => add('marine', 'marine', () => ({ key: 'm-' + tag, text, test: (e) => e.tags.includes(tag), fact: (e) => `${e.name} ${why}.` }));
-  const marineGroups = (key, groups, text) => add('marine', 'marine', () => ({ key: 'm-' + key, text, test: (e) => groups.includes(e.group), fact: marineWhat }));
-  marineGroups('shark', ['shark'], 'Name a type of shark.');
-  marineGroups('mammal', ['whale', 'dolphin', 'pinniped', 'sirenian', 'mammal'], 'Name a marine mammal.');
-  marineGroups('cetacean', ['whale', 'dolphin'], 'Name a whale, dolphin or porpoise.');
-  marineGroups('bird', ['bird'], 'Name a seabird.');
-  marineGroups('ray', ['ray'], 'Name a kind of ray or skate.');
-  marineGroups('invert', ['ceph', 'crust', 'mollusc', 'cnid', 'echino', 'invert'], 'Name a sea creature with no backbone.');
-  marineGroups('fish', ['fish', 'shark', 'ray'], 'Name a fish that lives in the sea.');
-  marineTag('r', 'Name a creature that lives on a coral reef.', "doesn't call the reef home");
-  marineTag('d', 'Name a creature of the deep sea.', "isn't a deep-sea dweller");
-  marineTag('v', 'Name a sea creature that is venomous or poisonous.', "isn't venomous or poisonous");
-  marineTag('h', 'Name a sea creature that has a shell.', "doesn't have a shell");
-  marineTag('t', 'Name a sea creature with tentacles.', "doesn't have tentacles");
-  marineTag('p', 'Name a creature that lives in icy polar seas.', "doesn't live in polar seas");
-  marineTag('a', 'Name a sea creature whose name contains a different animal.', "doesn't have another animal in its name");
-  add('marine', 'marine', () => {
-    const l = pick(lettersWith(marine, 7));
-    return { key: 'm-letter-' + l, text: `Name a sea creature that starts with the letter ${l.toUpperCase()}.`, test: (e, a) => first(e.name) === l || (a && a[0] === l), fact: (e) => `${e.name} starts with ${first(e.name).toUpperCase()}.` };
-  });
-
-  // Sunlight zone: countries of the world
+  // Inner core: countries of the world
   add('countries', 'countries', () => {
     const n = pick([3, 4, 4, 5, 6, 7]);
     return { key: 'c-nb-' + n, text: `Name a country that borders at least ${n} other countries.`, test: (e) => e.nb.length >= n, fact: borders };
@@ -356,46 +324,65 @@
     return { key: 'y-start-' + l, text: `Name a god or goddess (any mythology) whose name starts with ${l.toUpperCase()}.`, test: (e) => godlike(e) && first(e.name) === l, fact: (e) => (godlike(e) ? `${e.name} starts with ${first(e.name).toUpperCase()}.` : mythWhat(e)) };
   });
 
-  // Challenger Deep: sunken treasure
-  add('treasure', 'gems', () => ({ key: 't-gem', text: 'Name a gemstone.', test: () => true, fact: (e) => `${e.name}?` }));
-  add('treasure', 'gems', () => ({ key: 't-birth', text: 'Name a birthstone (any month).', test: (e) => e.tags.includes('m'), fact: (e) => `${e.name} isn't on the birthstone list.` }));
-  add('treasure', 'gems', () => {
+  // Topsoil: buried coins and precious metal
+  add('coins', 'coins', () => ({ key: 'b-coin', text: 'Name a currency, past or present.', test: () => true, fact: (e) => `${e.name}?` }), 2);
+  add('coins', 'coins', () => ({ key: 'b-old', text: 'Name a coin or currency that is no longer used.', test: (e) => e.tags.includes('h'), fact: (e) => `The ${e.name.toLowerCase()} is still in use today.` }));
+  add('coins', 'coins', () => ({ key: 'b-now', text: 'Name a currency that is still used today.', test: (e) => !e.tags.includes('h'), fact: (e) => `The ${e.name.toLowerCase()} is no longer used.` }));
+  add('coins', 'coins', () => {
+    const l = pick(lettersWith(coins, 5));
+    return { key: 'b-start-' + l, text: `Name a currency that starts with the letter ${l.toUpperCase()}.`, test: (e, a) => first(e.name) === l || (a && a[0] === l), fact: (e) => `${e.name} starts with ${first(e.name).toUpperCase()}.` };
+  }, 2);
+  add('coins', 'elements', () => ({ key: 'b-metal', text: 'Name a precious metal.', test: (e) => e.tags.includes('M'), fact: (e) => `${e.name} isn't counted as a precious metal.` }));
+
+  // Crust: gems and crystals in the rock
+  add('gems', 'gems', () => ({ key: 't-gem', text: 'Name a gemstone.', test: () => true, fact: (e) => `${e.name}?` }));
+  add('gems', 'gems', () => ({ key: 't-birth', text: 'Name a birthstone (any month).', test: (e) => e.tags.includes('m'), fact: (e) => `${e.name} isn't on the birthstone list.` }));
+  add('gems', 'gems', () => {
     const c = pick(['G', 'B', 'R', 'P', 'K']);
     return { key: 't-col-' + c, text: `Name a gemstone that is usually ${COLOR[c]}.`, test: (e) => e.colors.includes(c), fact: (e) => `${e.name} is usually ${e.colors ? e.colors.split('').map((k) => COLOR[k]).join(' or ') : 'banded and many-coloured'}.` };
   }, 2);
-  add('treasure', 'gems', () => ({ key: 't-organic', text: 'Name a gem made by a living thing.', test: (e) => e.tags.includes('o'), fact: (e) => `${e.name} is a mineral.` }));
-  add('treasure', 'gems', () => {
+  add('gems', 'gems', () => ({ key: 't-mineral', text: 'Name a gem that is dug out of rock (not made by a living thing).', test: (e) => !e.tags.includes('o'), fact: (e) => `${e.name} is made by a living thing.` }));
+  add('gems', 'gems', () => ({ key: 't-organic', text: 'Name a gem made by a living thing.', test: (e) => e.tags.includes('o'), fact: (e) => `${e.name} is a mineral.` }));
+  add('gems', 'gems', () => {
     const l = pick(lettersWith(gems, 5));
     return { key: 't-start-' + l, text: `Name a gemstone that starts with the letter ${l.toUpperCase()}.`, test: (e, a) => first(e.name) === l || (a && a[0] === l), fact: (e) => `${e.name} starts with ${first(e.name).toUpperCase()}.` };
-  });
-  add('treasure', 'elements', () => ({ key: 't-metal', text: 'Name a precious metal.', test: (e) => e.tags.includes('M'), fact: (e) => `${e.name} isn't counted as a precious metal.` }));
-  add('treasure', 'coins', () => ({ key: 't-coin', text: 'Name a currency, past or present.', test: () => true, fact: (e) => `${e.name}?` }), 2);
-  add('treasure', 'coins', () => ({ key: 't-old', text: 'Name a coin or currency that is no longer used.', test: (e) => e.tags.includes('h'), fact: (e) => `The ${e.name.toLowerCase()} is still in use today.` }));
+  }, 2);
 
-  // ---------- zones ----------
-  // Seven zones stacked by depth. Every 100 points of answers drills through one zone,
-  // so the zone (and the category of the next prompt) depends on how well you have scored.
-  const PTS_PER_ZONE = 100;
+  // ---------- layers ----------
+  // A straight shaft through the Earth: soil, crust, mantle, core, then up the far side.
+  // Depths are real (metres). Each layer needs a set number of points; 500 points reaches
+  // the far side of the planet ("dig to China"). Points past 500 are a bonus.
+  const EARTH_D = 12742000; // Earth's diameter in metres
   const ZONES = [
-    { id: 'reef', name: 'CORAL REEF', top: 0, bottom: 30, cat: 'marine', theme: 'Reef Life', rank: 'CLOWNFISH', blurb: 'Warm, bright water. The reef is crowded with life.' },
-    { id: 'sun', name: 'SUNLIGHT ZONE', top: 30, bottom: 200, cat: 'countries', theme: 'The World Above', rank: 'SEA TURTLE', blurb: 'Sunlight still reaches you. Sonar picks up chatter from every nation above.' },
-    { id: 'twilight', name: 'TWILIGHT ZONE', top: 200, bottom: 1000, cat: 'capitals', theme: 'City Lights', rank: 'JELLYFISH', blurb: 'The light fades to blue. Far above, the capitals are switching their lights on.' },
-    { id: 'midnight', name: 'MIDNIGHT ZONE', top: 1000, bottom: 4000, cat: 'space', theme: 'Starlight', rank: 'ANGLERFISH', blurb: 'Pitch black. Glowing creatures drift past like stars.' },
-    { id: 'abyss', name: 'ABYSSAL ZONE', top: 4000, bottom: 6000, cat: 'elements', theme: 'Crushing Elements', rank: 'DUMBO OCTOPUS', blurb: 'Near freezing, 500 times surface pressure. Hope the hull holds.' },
-    { id: 'hadal', name: 'HADAL ZONE', top: 6000, bottom: 10000, cat: 'myth', theme: 'Realm of Hades', rank: 'GIANT SQUID', blurb: 'The trenches are named for Hades, lord of the underworld.' },
-    { id: 'deep', name: 'CHALLENGER DEEP', top: 10000, bottom: 10935, cat: 'treasure', theme: 'Sunken Treasure', rank: 'LEVIATHAN', blurb: 'The deepest trench on Earth. Something glints in the silt below.' },
+    { id: 'soil', name: 'TOPSOIL', top: 0, bottom: 2, pts: 50, cat: 'coins', theme: 'Buried Coins', rank: 'EARTHWORM', blurb: 'Roots, worms and the odd lost coin.' },
+    { id: 'crust', name: 'THE CRUST', top: 2, bottom: 35000, pts: 70, cat: 'gems', theme: 'Gems & Crystals', rank: 'MOLE', blurb: 'Layers of sedimentary rock, then granite. Crystals grow in the cracks.' },
+    { id: 'upper', name: 'UPPER MANTLE', top: 35000, bottom: 660000, pts: 70, cat: 'elements', theme: 'Elements', rank: 'MINER', blurb: 'Solid green peridotite that creeps a few cm a year. Diamonds form here.' },
+    { id: 'lower', name: 'LOWER MANTLE', top: 660000, bottom: 2890000, pts: 70, cat: 'myth', theme: 'The Underworld', rank: 'DEEP DRILLER', blurb: 'Crushing pressure and 2,000 °C rock. Hades would feel at home.' },
+    { id: 'outer', name: 'OUTER CORE', top: 2890000, bottom: 5150000, pts: 70, cat: 'space', theme: 'Planets & Stars', rank: 'MAGMA SURFER', blurb: 'A sea of liquid iron. Its swirling makes Earth\u2019s magnetic field.' },
+    { id: 'inner', name: 'INNER CORE', top: 5150000, bottom: 6371000, pts: 70, cat: 'countries', theme: 'Countries', rank: 'CORE CRACKER', blurb: 'A solid iron ball as hot as the Sun\u2019s surface. The centre of the world.' },
+    { id: 'far', name: 'THE FAR SIDE', top: 6371000, bottom: EARTH_D, pts: 100, cat: 'capitals', theme: 'Capital Cities', rank: 'TUNNEL KING', blurb: 'Past the centre and climbing: core, mantle, crust, then daylight.' },
   ];
-  const fmtM = (m) => Math.round(m).toLocaleString('en-US');
-  ZONES.forEach((z, i) => { z.index = i; z.minPts = i * PTS_PER_ZONE; z.range = `${fmtM(z.top)}–${fmtM(z.bottom)} m`; z.the = z.id === 'deep' ? '' : 'the '; });
-  const MAX_PTS = ZONES.length * PTS_PER_ZONE;
+  const fmtD = (m) => (m < 1000 ? `${Math.round(m).toLocaleString('en-US')} m` : `${Math.round(m / 1000).toLocaleString('en-US')} km`);
+  let acc = 0;
+  ZONES.forEach((z, i) => {
+    z.index = i; z.minPts = acc; acc += z.pts; z.maxPts = acc;
+    z.range = `${fmtD(z.top)}–${fmtD(z.bottom)}`; z.the = '';
+  });
+  const CHINA_PTS = acc; // 500
+  const MAX_PTS = 700;   // 7 prompts x 100
 
-  // Zone you are in after scoring `points` in total.
-  const zoneFor = (points) => ZONES[Math.min(ZONES.length - 1, Math.floor(Math.max(0, points) / PTS_PER_ZONE))];
-  // Depth in metres after scoring `points`: linear inside each zone.
+  // Layer you are in after scoring `points` in total (China counts as the last layer).
+  const zoneFor = (points) => ZONES.find((z) => points < z.maxPts) || ZONES[ZONES.length - 1];
+  // Position in layer units: layer index + fraction through it; CHINA_PTS and beyond = ZONES.length.
+  function posFor(points) {
+    if (points >= CHINA_PTS) return ZONES.length;
+    const z = zoneFor(Math.max(0, points));
+    return z.index + (Math.max(0, points) - z.minPts) / z.pts;
+  }
+  // Distance drilled in metres: linear inside each layer.
   function depthFor(points) {
-    const p = Math.max(0, Math.min(MAX_PTS, points));
-    if (p >= MAX_PTS) return ZONES[ZONES.length - 1].bottom;
-    const z = zoneFor(p), f = (p - z.minPts) / PTS_PER_ZONE;
+    if (points >= CHINA_PTS) return EARTH_D;
+    const z = zoneFor(Math.max(0, points)), f = (Math.max(0, points) - z.minPts) / z.pts;
     return z.top + (z.bottom - z.top) * f;
   }
 
@@ -451,6 +438,7 @@
     const k = sq(input);
     if (!k) return null;
     const keys = [k];
+    if (k.endsWith('ies')) keys.push(k.slice(0, -3) + 'y');
     if (k.endsWith('es')) keys.push(k.slice(0, -2));
     if (k.endsWith('s')) keys.push(k.slice(0, -1));
     for (const key of keys) { const hit = ds.idx.get(key); if (hit) return { hits: hit, fuzzy: false }; }
@@ -482,7 +470,7 @@
     { min: 30, id: 'uncommon', label: 'UNCOMMON' },
     { min: 1, id: 'common', label: 'COMMON' },
   ];
-  const tierFor = (pts) => (pts > 0 ? TIERS.find((t) => pts >= t.min) : { id: 'junk', label: 'OLD BOOT' });
+  const tierFor = (pts) => (pts > 0 ? TIERS.find((t) => pts >= t.min) : { id: 'junk', label: 'PLAIN ROCK' });
 
   // status: ok | wrong | retry
   function judge(p, input, used) {
@@ -501,7 +489,7 @@
         if (hit) return { status: 'retry', message: `${hit.hits[0].e.name} is ${other.label}. We need ${ds.label}.` };
       }
       m = fuzzy(ds, raw);
-      if (!m) return { status: 'retry', message: `Sonar can't place “${raw}”. Check the spelling or try another.` };
+      if (!m) return { status: 'retry', message: `Can't find “${raw}” down here. Check the spelling or try another.` };
     }
     const passes = (h) => p.test(h.e, null) || (!h.abbrev && p.test(h.e, h.a));
     const good = m.hits.filter(passes).sort((a, b) => b.e.fame - a.e.fame);
@@ -527,7 +515,7 @@
     };
   }
 
-  const rankFor = (points) => (points >= MAX_PTS ? 'KING OF THE DEEP' : zoneFor(points).rank);
+  const rankFor = (points) => (points >= CHINA_PTS ? 'WORLD DIGGER' : zoneFor(points).rank);
 
-  D.engine = { ZONES, DS, T, PTS_PER_ZONE, MAX_PTS, zoneFor, depthFor, promptFor, rebuildOne, judge, reveal, tierFor, rankFor, norm, lookup, fuzzy, score };
+  D.engine = { ZONES, DS, T, MAX_PTS, CHINA_PTS, EARTH_D, fmtD, zoneFor, posFor, depthFor, promptFor, rebuildOne, judge, reveal, tierFor, rankFor, norm, lookup, fuzzy, score };
 })();

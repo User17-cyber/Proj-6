@@ -1,13 +1,13 @@
 /* DRILLION screens: title -> 7 x (prompt, result + drill) -> dive log.
    Points are drill power: every 100 points breaks through to the next zone,
-   and each prompt comes from the zone the drill has reached. Each prompt has 25 seconds of air. */
+   and each prompt comes from the zone the drill has reached. Each prompt has 25 seconds of fuel. */
 (function () {
   'use strict';
   const D = window.DRILLION, E = D.engine, art = D.art, sfx = D.sfx;
   const $ = (id) => document.getElementById(id);
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TURNS = 7;
-  const TIME_LIMIT = 25; // seconds of air per prompt
+  const TIME_LIMIT = 25; // seconds of fuel per prompt
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('drillion:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -15,11 +15,25 @@
   };
 
   const TIER_LEVEL = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
-  const EMOJI = { common: '🐚', uncommon: '⭐', rare: '🔵', epic: '💎', legendary: '👑', junk: '👢', timeout: '⌛' };
+  const EMOJI = { common: '🪙', uncommon: '💚', rare: '🔷', epic: '💎', legendary: '👑', junk: '🪨', timeout: '⌛' };
   const screens = ['title', 'prompt', 'result', 'end'];
-  const m = (meters) => Math.round(meters).toLocaleString('en-US') + ' m';
-  const SHORT = { 'CORAL REEF': 'REEF', 'CHALLENGER DEEP': 'DEEP' };
-  const shortZone = (name) => SHORT[name] || name.replace(' ZONE', '');
+  const m = E.fmtD;
+  const SHORT = { TOPSOIL: 'SOIL', 'THE CRUST': 'CRUST', 'UPPER MANTLE': 'UP MANTLE', 'LOWER MANTLE': 'LO MANTLE', 'OUTER CORE': 'OUT CORE', 'INNER CORE': 'IN CORE', 'THE FAR SIDE': 'FAR SIDE' };
+  const shortZone = (name) => SHORT[name] || name;
+  // Points for a drill position (inverse of E.posFor), used for the live depth readout.
+  function ptsAt(z) {
+    if (z <= 0) return 0;
+    if (z >= E.ZONES.length) return E.CHINA_PTS;
+    const zone = E.ZONES[Math.floor(z)];
+    return zone.minPts + (z - zone.index) * zone.pts;
+  }
+  // Rough real temperatures (°C) by depth below the surface, in km.
+  const TEMPS = [[0, 15], [35, 600], [660, 1900], [2890, 3700], [5150, 5000], [6371, 5400]];
+  function tempAt(km) {
+    for (let i = 1; i < TEMPS.length; i++) if (km <= TEMPS[i][0]) { const [a, ta] = TEMPS[i - 1], [b, tb] = TEMPS[i]; return ta + (tb - ta) * (km - a) / (b - a); }
+    return 5400;
+  }
+  const below = (drilled) => Math.min(drilled, E.EARTH_D - drilled); // depth under the surface: climbs back to 0 on the far side
 
   const state = { screen: 'title', turn: 0, prompts: [], results: [], total: 0, used: new Set(), drilling: false };
 
@@ -41,10 +55,12 @@
     });
   }
   const setHud = () => { $('hud-score').textContent = String(state.total); };
-  let lastDepth = -1;
-  function onFrame(meters) {
-    const d = Math.round(meters);
-    if (d !== lastDepth) { lastDepth = d; $('hud-depth').textContent = d.toLocaleString('en-US'); }
+  let lastHud = '';
+  function onFrame(z) {
+    const d = below(E.depthFor(ptsAt(z)));
+    const temp = Math.round(tempAt(d / 1000) / (d < 1000 ? 1 : 10)) * (d < 1000 ? 1 : 10);
+    const text = `${m(d)} · ${temp.toLocaleString('en-US')}°C`;
+    if (text !== lastHud) { lastHud = text; $('hud-depth').textContent = text; }
   }
   function typewrite(el, text, done) {
     el.classList.remove('done');
@@ -66,7 +82,7 @@
   }
   const focus = (el) => { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } };
 
-  // ---------- air timer ----------
+  // ---------- fuel timer ----------
   // Starts once the prompt is fully on screen. Retries don't reset it.
   let timer = null, deadline = 0, lastSec = 0;
   function stopTimer() { if (timer) clearInterval(timer); timer = null; }
@@ -89,7 +105,7 @@
       if (sec !== lastSec) {
         lastSec = sec;
         if (sec <= 5 && sec > 0) sfx.warn();
-        if (sec === 10 || sec === 5) $('live').textContent = `${sec} seconds of air left.`;
+        if (sec === 10 || sec === 5) $('live').textContent = `${sec} seconds of fuel left.`;
       }
       if (left <= 0) { stopTimer(); outOfAir(); }
     }, 100);
@@ -110,14 +126,13 @@
       logo.appendChild(s);
     });
     const best = store.get('bestDepth', 0);
-    $('best').textContent = best ? `Deepest dive: ${m(best)}` : '';
+    $('best').textContent = best ? `Record: ${m(best)}` : '';
   }
 
   // ---------- dive ----------
   function startDive() {
     sfx.unlock();
     state.turn = 0; state.prompts = []; state.results = []; state.total = 0; state.used = new Set();
-    art.openChest(false);
     ask(true);
   }
 
@@ -130,13 +145,13 @@
       store.set('history', history.concat(p.key).slice(-84));
     }
     show('prompt'); setTrack(); setHud();
-    $('z-name').textContent = p.zone.name;
+    $('z-name').textContent = state.total >= E.CHINA_PTS ? 'CHINA · BONUS' : p.zone.name;
     $('z-count').textContent = `${state.turn + 1}/${TURNS}`;
     const input = $('answer');
     input.value = ''; input.disabled = true; $('drop').disabled = true; $('skip').disabled = true;
     $('msg').textContent = '';
     stopTimer(); drawTimer(TIME_LIMIT * 1000);
-    $('prompt').textContent = fromSurface ? 'Descending…' : '';
+    $('prompt').textContent = fromSurface ? 'Drilling…' : '';
     $('prompt').classList.remove('done');
     const arrive = () => {
       sfx.ping();
@@ -172,7 +187,7 @@
   function record(p, input, r) {
     stopTimer();
     const before = state.total, after = Math.min(E.MAX_PTS, before + (r.points || 0));
-    const label = r.status === 'timeout' ? 'OUT OF AIR' : r.status === 'skip' ? 'SKIPPED' : r.tier.label;
+    const label = r.status === 'timeout' ? 'OUT OF FUEL' : r.status === 'skip' ? 'SKIPPED' : r.tier.label;
     const res = {
       key: p.key, text: p.text, zone: p.zone.name, zoneIndex: p.zone.index, input: input.trim(), status: r.status,
       name: r.entity ? r.entity.name : '', points: r.points || 0, tier: r.tier.id, tierLabel: label,
@@ -194,10 +209,10 @@
     pts.className = 'points t-' + res.tier;
     badge.className = 'badge t-' + res.tier;
     badge.textContent = res.tierLabel;
-    const stayed = 'The drill didn’t move.';
+    const stayed = res.before >= E.CHINA_PTS ? 'No bonus.' : 'The drill didn\u2019t move.';
     if (res.status === 'ok') {
       const pct = res.share < 1 ? 'Fewer than 1%' : `About ${Math.round(res.share)}%`;
-      note.textContent = `${pct} of divers would say this. Drilled ${m(res.depthAfter - res.depthBefore)}.`;
+      note.textContent = `${pct} of diggers would say this. ` + (res.before >= E.CHINA_PTS ? 'Bonus points!' : `Drilled ${m(res.depthAfter - res.depthBefore)}.`);
       note.className = '';
     } else {
       note.textContent = res.status === 'wrong' ? `${res.why} ${stayed}` : res.status === 'timeout' ? `The ${TIME_LIMIT} seconds ran out. ${stayed}` : stayed;
@@ -205,7 +220,8 @@
     }
     const zc = $('r-zonechange');
     const zBefore = E.zoneFor(res.before), zAfter = E.zoneFor(res.after);
-    if (res.after >= E.MAX_PTS && res.before < E.MAX_PTS) { zc.hidden = false; zc.textContent = 'You hit the sea floor!'; } else if (zAfter !== zBefore) { zc.hidden = false; zc.textContent = `Breakthrough! Now in ${zAfter.the}${zAfter.name}.`; } else zc.hidden = true;
+    const toChina = res.after >= E.CHINA_PTS && res.before < E.CHINA_PTS;
+    if (toChina) { zc.hidden = false; zc.textContent = 'You dug all the way to China!'; } else if (zAfter !== zBefore && res.after < E.CHINA_PTS) { zc.hidden = false; zc.textContent = `Breakthrough! Now in ${zAfter.name}.`; } else zc.hidden = true;
 
     const mine = p.valid.find((e) => e.name === res.name) || null;
     const rv = E.reveal(p, res.status === 'ok' ? mine : null);
@@ -217,19 +233,35 @@
     const label = i === TURNS - 1 ? 'SEE YOUR DIVE ▼' : 'NEXT ▼';
     const ready = () => { state.drilling = false; nextBtn.disabled = false; nextBtn.textContent = label; focus(nextBtn); };
     if (fresh) {
-      if (res.status === 'ok') sfx.good(TIER_LEVEL[res.tier] || 1); else sfx.bad();
+      if (res.status === 'ok') { sfx.good(TIER_LEVEL[res.tier] || 1); art.celebrate(TIER_LEVEL[res.tier] || 1, res.points); pop(pts, res.tier); } else sfx.bad();
       tally(pts, res.points);
       if (res.points > 0) {
         state.drilling = true;
         nextBtn.disabled = true; nextBtn.textContent = 'DRILLING…';
         setTimeout(() => sfx.dive(), 250);
-        art.moveTo(res.after / E.PTS_PER_ZONE, 500 + res.points * 16, () => { if (!zc.hidden) sfx.good(5); ready(); });
+        art.moveTo(E.posFor(res.after), 500 + res.points * 16, () => {
+          if (toChina) arriveInChina(); else if (!zc.hidden) { sfx.good(5); art.celebrate(3, 0); }
+          ready();
+        });
       } else ready();
     } else {
       pts.textContent = '+' + res.points;
-      art.jump(res.after / E.PTS_PER_ZONE);
+      art.jump(E.posFor(res.after));
       ready();
     }
+  }
+
+  // Bounce the points and badge on a good answer.
+  function pop(el, tier) {
+    if (reduced) return;
+    [el, $('r-badge'), $('icon')].forEach((x) => { x.classList.remove('pop', 'shine'); void x.offsetWidth; x.classList.add('pop'); });
+    if (tier === 'epic' || tier === 'legendary') $('r-badge').classList.add('shine');
+  }
+  // Breaking out on the far side: the view flips over, because China is upside down from here.
+  function arriveInChina() {
+    sfx.fanfare();
+    const cv = $('scene');
+    if (!reduced) { cv.classList.remove('flip'); void cv.offsetWidth; cv.classList.add('flip'); }
   }
 
   function tally(el, target) {
@@ -254,16 +286,15 @@
   function finish(fresh) {
     state.turn = TURNS;
     show('end'); setTrack(); setHud();
-    art.jump(state.total / E.PTS_PER_ZONE);
-    art.openChest(state.total >= E.PTS_PER_ZONE * (E.ZONES.length - 1)); // reached Challenger Deep
+    art.jump(E.posFor(state.total));
     if (fresh) sfx.fanfare();
     const depth = E.depthFor(state.total);
-    const where = state.total >= E.MAX_PTS ? 'THE SEA FLOOR' : E.zoneFor(state.total).name;
+    const where = state.total >= E.CHINA_PTS ? 'CHINA!' : E.zoneFor(state.total).name;
     $('e-total').textContent = m(depth);
     $('e-rank').textContent = `${where} · ${E.rankFor(state.total)}`;
     const best = store.get('bestDepth', 0);
     if (fresh && depth > best) store.set('bestDepth', Math.round(depth));
-    $('e-best').textContent = `${state.total} pts · ` + (depth > best ? 'New deepest dive!' : `Deepest: ${m(best)}`);
+    $('e-best').textContent = `${state.total} pts · ` + (depth > best ? 'New record!' : `Record: ${m(best)}`);
     const log = $('e-log');
     log.innerHTML = '';
     state.results.forEach((r) => {
@@ -271,7 +302,7 @@
       li.className = 't-' + r.tier;
       li.innerHTML = '<span class="dot"></span><span class="z"></span><span class="a"></span><b></b>';
       li.children[1].textContent = shortZone(r.zone);
-      li.children[2].textContent = r.status === 'ok' ? r.name : r.status === 'wrong' ? `${r.name} ✗` : r.status === 'timeout' ? 'out of air' : '—';
+      li.children[2].textContent = r.status === 'ok' ? r.name : r.status === 'wrong' ? `${r.name} ✗` : r.status === 'timeout' ? 'out of fuel' : '—';
       li.children[3].textContent = r.points;
       li.title = r.text;
       log.appendChild(li);
@@ -282,9 +313,9 @@
 
   function shareText() {
     const icons = state.results.map((r) => EMOJI[r.status === 'timeout' ? 'timeout' : r.tier] || '👢').join('');
-    const where = state.total >= E.MAX_PTS ? 'the sea floor' : E.zoneFor(state.total).name;
+    const where = state.total >= E.CHINA_PTS ? 'all the way to China' : `${m(E.depthFor(state.total))} down, into ${E.zoneFor(state.total).name}`;
     const lines = state.results.map((r) => `${r.zone}: ${r.status === 'ok' ? r.name : '—'} (+${r.points})`);
-    return `DRILLION 🌊 I drilled to ${m(E.depthFor(state.total))} (${where}) with ${state.total} pts\n${icons}\n${lines.join('\n')}`;
+    return `DRILLION ⛏️ I dug ${where} with ${state.total} pts\n${icons}\n${lines.join('\n')}`;
   }
   function copy() {
     const text = shareText();
@@ -326,7 +357,7 @@
     state.prompts = prompts; state.results = data.results || []; state.total = data.total || 0;
     state.used = new Set(data.used || []); state.turn = data.turn || 0;
     if (state.results.length >= TURNS || state.turn >= TURNS) { finish(false); return true; }
-    art.jump(state.total / E.PTS_PER_ZONE);
+    art.jump(E.posFor(state.total));
     if (state.results[state.turn]) showResult(state.turn, false); else ask(false);
     return true;
   }

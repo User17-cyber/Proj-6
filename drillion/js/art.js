@@ -1,348 +1,316 @@
-/* DRILLION pixel art: a 200x120 canvas scene that scrolls down through seven ocean zones.
-   The world is a vertical strip: zone i fills world rows i*120 .. i*120+119, the surface sits above zone 0.
-   Position is in zone units (total points / 100): 0 = surface of the reef, 6 = top of Challenger Deep,
-   7 = the sea floor. The camera stops at 6; past that the sub itself sinks toward the floor. */
+/* DRILLION pixel art: a 200x120 cross-section of the Earth that scrolls as the drill goes down.
+   World rows: the surface is above row 0, layer i fills rows i*120 .. i*120+119:
+   0 topsoil, 1 crust, 2 upper mantle, 3 lower mantle, 4 outer core, 5 inner core, 6 the far side.
+   Position is in layer units (0 = surface, 7 = breaking out on the far side, in China). */
 (function () {
   'use strict';
-  const W = 200, H = 120, WATERLINE = -68;
-  const TOPS = [0, 30, 200, 1000, 4000, 6000, 10000], FLOOR = 10935;
+  const W = 200, H = 120, SURFACE = -24;
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- sprites ----------
   const PAL = {
     k: '#141428', G: '#b8b8c8', g: '#606078', Y: '#f8d878', y: '#d08020', W: '#ffffff', B: '#3cbcfc', b: '#0058f8', R: '#e83020',
-    O: '#f87818', S: '#2c8c3c', s: '#58b848', h: '#a8d878', f: '#a8d878', P: '#f878c8', p: '#f8b8e8',
-    D: '#5a4890', E: '#f8f8f8', L: '#f8f878', w: '#8c4c1c', V: '#b86c2c', C: '#f8b800', X: '#000000',
-    A: '#f8a888', a: '#f87858', N: '#f8c8d8', n: '#c890a0', M: '#24244a', m: '#14142a',
+    w: '#8c4c1c', V: '#b86c2c', C: '#f8b800', r: '#c83820', P: '#9c5cd8', p: '#d8b8f8', D: '#e8f8ff', d: '#7ce0f8',
   };
   const S = {
-    propA: ['....kk....kk....', '...kGGk..kGGk...', '....kkkkkkkk....'],
-    propB: ['......kkkk......', '.....kGGGGk.....', '....kkkkkkkk....'],
     body: [
       '....kyyyyyyk....', '..kkkYYYYYYkkk..', '.kyykYWYYYYkyyk.', '.kyykWYYYYYkyyk.', '..kkkYYYYYYkkk..',
       '...kYYkkkkYYk...', '...kYkBBBWkYk...', '...kYkBBBBkYk...', '...kYkbBBBkYk...', '...kYYkkkkYYk...',
       '...kYYYYYYyYk...', '...kRYRYRYRyk...', '...kYYYYYYyYk...', '...kyyyyyyyyk...', '....kkkkkkkk....',
     ],
+    top: ['......kkkk......', '.....kGGGGk.....', '....kkkkkkkk....'],
     drillA: ['....kGGGGggk....', '.....kGGggk.....', '.....kggGGk.....', '......kGgk......', '......kgGk......', '.......kk.......'],
     drillB: ['....kggGGGGk....', '.....kggGGk.....', '.....kGGggk.....', '......kgGk......', '......kGgk......', '.......kk.......'],
-    clown: ['O..OWO..', 'OOOOWOOk', 'OOOOWOOO', 'O..OWO..'],
-    fish: ['....X...', 'X.XXXXX.', 'XXXXXXkX', 'X.XXXXX.'],
-    turtle: ['..f....f....', '...SSSS.....', '..SsSsSS.hh.', '.SSsSSsSShhh', '..SSSSSS.hh.', '...f....f...'],
-    jellyA: ['..PPP..', '.PPPPP.', 'PPpPpPP', 'PPPPPPP', '.p.p.p.', '.p.p.p.', 'p.p.p..', '..p.p..', '.p...p.'],
-    jellyB: ['..PPP..', '.PPPPP.', 'PPpPpPP', '.PPPPP.', 'p.p.p.p', '.p.p.p.', '.p.p.p.', 'p...p..', '..p..p.'],
-    angler: ['........kL...', '.......k.....', '......k......', '..DDDDDD.....', '.DDDDDDDDD...', 'DDDDDDEDDDD..', '.DDDDDDDWDWD.', '..DDDDDDDDD..', '...DD..DD....'],
-    dumbo: ['.a.AAA.a.', 'aaAAAAAaa', '.AAkAkAA.', '.AAAAAAA.', '..AAAAA..', '.A.A.A.A.', 'A..A.A..A'],
-    whale: ['......XXXXXXXXXX........', '...XXXXXXXXXXXXXXXXX....', '.XXXXXXXXXXXXXXXXXXXXX.X', 'XXXXXXXXXXXXXXXXXXXXXXXX', '.XXXXXXXXXXXXXXXXXXXXX.X', '...XXXXXXXXXXXXXXX......', '.......XX...............'],
-    snail: ['.NNNN..', 'NNNNNNk', 'nNNNNN.', '..nn...'],
-    chestLid: ['..kkkkkkkkkk..', '.kVwwwwwwwwVk.', 'kwwwwwwwwwwwwk'],
-    chestBody: ['kCCCCCCCCCCCCk', 'kwwwwwYYwwwwwk', 'kwwwwwYkwwwwwk', 'kwwwwwwwwwwwwk', 'kCCCCCCCCCCCCk', 'kwwwwwwwwwwwwk', 'kkkkkkkkkkkkkk'],
+    ammonite: ['..kkkk..', '.kVwwVk.', 'kVwkkwVk', 'kwkVVkwk', 'kwkVkwwk', 'kVwkwVk.', '.kVwwk..', '..kk....'],
+    geode: ['...pp...', '..pPPp..', '.pPPpPp.', 'pPpPPpPp', '.PpPPpP.', '..wwww..'],
+    diamond: ['..D..', '.DdD.', 'DdWdD', '.DdD.', '..D..'],
+    pagoda: [
+      '......rr......', '.....rrrr.....', '..rrrrrrrrrr..', 'rrrrrrrrrrrrrr', '...VVVVVVVV...', '...VwVVVVwV...',
+      '.rrrrrrrrrrrr.', 'rrrrrrrrrrrrrr', '..VVVVVVVVVV..', '..VwVVwwVVwV..', '..VVVVwwVVVV..', '.wwwwwwwwwwww.',
+    ],
   };
   const ICONS = {
-    junk: ['....bbbb....', '....bBBb....', '....bBBb....', '....bBBb....', '....bBBb....', '...bBBBb....', '..bBBBBBbb..', '.bBBBBBBBBb.', '.bBBBBBBBBBb', '.bbbbbbbbbbb', '............', '............'],
-    common: ['............', '...XXXXXX...', '..XxXXxXxX..', '.XxXXxXXxXX.', '.XxXxXXxXxX.', 'XxXxXXXXxXxX', 'XxXXxXXxXXxX', '.XXxXXXXxXX.', '..XXXXXXXX..', '....XXXX....', '.....xx.....', '....xxxx....'],
-    uncommon: ['.....XX.....', '.....XX.....', '....XXXX....', 'XXXXXXXXXXXX', '.XXXXxXXXXX.', '..XXXXXXXX..', '...XXXXXX...', '...XXXXXX...', '..XXX..XXX..', '..XX....XX..', '.XX......XX.', '............'],
-    rare: ['............', '....xxxx....', '..xxXXXXxx..', '.xXXWWXXXXx.', '.xXWWXXXXXx.', 'xXXWXXXXXXXx', 'xXXXXXXXXXXx', 'xXXXXXXXXXxx', '.xXXXXXXXXx.', '.xxXXXXXXxx.', '..xxxxxxxx..', '............'],
-    epic: ['............', '...XXXXXX...', '..XWXXXXwX..', '.XWXXXXXXwX.', 'XXXXXXXXXXXX', '.xXXXXXXXXx.', '..xXXXXXXx..', '...xXXXXx...', '....xXXx....', '.....xx.....', '............', '............'],
+    junk: ['............', '....kkkk....', '...kgggk....', '..kgGggk....', '..kggggkk...', '.kgggGgggk..', '.kgggggggk..', 'kggGgggGggk.', 'kgggggggggk.', '.kkkkkkkkk..', '............', '............'],
+    common: ['............', '....xxxx....', '..xxXXXXxx..', '.xXXXXXXXXx.', '.xXXWXXXXXx.', 'xXXXXXXXXXXx', 'xXXXXXXxXXXx', '.xXXXXXXXXx.', '..xxXXXXxx..', '....xxxx....', '............', '............'],
+    uncommon: ['............', '.....XX.....', '....XWXx....', '...XWXXXx...', '..XWXXXXXx..', '..XXXXXXXx..', '..XXXXXXXx..', '..XXXXXXxx..', '...XXXXxx...', '....Xxxx....', '............', '............'],
+    rare: ['............', '...XXXXXX...', '..XWXXXXxX..', '.XWXXXXXXxX.', 'XXXXXXXXXXXX', '.xXXXXXXXXx.', '..xXXXXXXx..', '...xXXXXx...', '....xXXx....', '.....xx.....', '............', '............'],
+    epic: ['............', '...XX..XX...', '..XWXX.XWX..', '.XWXXXXXXXX.', 'XXXXXXXXXXXX', '.xXXXXXXXXx.', '..xXXXXXXx..', '...xXXXXx...', '....xXXx....', '.....xx.....', '............', '............'],
     legendary: ['............', '............', 'X....X....X.', 'XX..XXX..XX.', 'XXXXXXXXXXX.', 'XXRXXBXXRXX.', 'XXXXXXXXXXX.', 'xxxxxxxxxxx.', '............', '............', '............', '............'],
   };
-  const TIER_COLORS = { common: '#e8dcc8', uncommon: '#58d854', rare: '#bcecfc', epic: '#c890ff', legendary: '#f8b800', junk: '#8c5c2c' };
+  const TIER_COLORS = { common: '#c8c0b0', uncommon: '#58d854', rare: '#3cbcfc', epic: '#c890ff', legendary: '#f8b800', junk: '#8c8c9c' };
+  const BURST = [['#c8c0b0'], ['#58d854', '#a8f8a0'], ['#3cbcfc', '#bcecfc'], ['#c890ff', '#f0d8ff', '#3cbcfc'], ['#f8b800', '#fff0a0', '#f86878', '#58d854', '#3cbcfc', '#c890ff']];
 
   const cache = new Map();
   function sprite(name, rows, pal, flip) {
-    const key = name + (flip ? '<' : '>') + (pal && pal.X ? pal.X : '');
+    const key = name + (flip ? '<' : '>');
     if (cache.has(key)) return cache.get(key);
     const c = document.createElement('canvas');
     c.width = rows[0].length; c.height = rows.length;
-    const g = c.getContext('2d');
+    const g2 = c.getContext('2d');
     rows.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch === '.') return;
-      g.fillStyle = (pal && pal[ch]) || PAL[ch] || '#ff00ff';
-      g.fillRect(flip ? c.width - 1 - x : x, y, 1, 1);
+      g2.fillStyle = (pal && pal[ch]) || PAL[ch] || '#ff00ff';
+      g2.fillRect(flip ? c.width - 1 - x : x, y, 1, 1);
     }));
     cache.set(key, c);
     return c;
   }
-  const draw = (g, name, x, y, opts = {}) => g.drawImage(sprite(name, S[name], opts.pal, opts.flip), Math.round(x), Math.round(y));
+  const drawV = (name, x, y) => g.drawImage(sprite(name + '^', S[name].slice().reverse()), Math.round(x), Math.round(y)); // upside down
+  const draw = (name, x, y, flip) => g.drawImage(sprite(name, S[name], null, flip), Math.round(x), Math.round(y));
 
-  // ---------- colour helpers ----------
-  const WATER = [[0, [92, 200, 252]], [30, [24, 144, 240]], [200, [0, 88, 208]], [1000, [30, 34, 118]], [4000, [14, 12, 52]], [6000, [7, 6, 28]], [11000, [2, 1, 8]]];
-  function waterAt(m) {
-    for (let i = 1; i < WATER.length; i++) {
-      if (m <= WATER[i][0]) {
-        const [m0, c0] = WATER[i - 1], [m1, c1] = WATER[i], k = (m - m0) / (m1 - m0);
-        return [0, 1, 2].map((j) => c0[j] + (c1[j] - c0[j]) * k);
+  // ---------- materials: what is really down there ----------
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const C = {
+    humus: [62, 40, 26], clay: [140, 92, 52], gravel: [118, 104, 90], sand: [196, 160, 98], shale: [96, 96, 110],
+    lime: [176, 170, 150], granite: [164, 140, 140], basalt: [70, 70, 78], peri: [62, 92, 44], olivine: [124, 176, 66],
+    lower: [104, 44, 30], lowerHot: [150, 62, 34], outer: [228, 110, 28], outerHot: [252, 196, 72], inner: [248, 230, 160], innerHot: [255, 252, 230],
+  };
+  // Colour of one pixel of rock. `r` is the row inside layer `i`; returns [r,g,b].
+  function rock(i, r, x, t) {
+    const n = hash(x, i * 120 + r), n2 = hash(x >> 2, (i * 120 + r) >> 2);
+    switch (i) {
+      case 0: // soil horizons: dark topsoil, clay subsoil, broken rock
+        if (r < 40) return mix(C.humus, [90, 60, 38], n2 * 0.6);
+        if (r < 80) return n > 0.97 ? [90, 80, 70] : mix(C.clay, [160, 110, 64], n2 * 0.5);
+        return n2 > 0.55 ? mix(C.gravel, [150, 138, 120], n) : mix([96, 80, 64], C.gravel, n * 0.5);
+      case 1: { // sedimentary strata, then granite; the Moho at the bottom
+        if (r < 52) {
+          const band = ((Math.floor((r + 3 + Math.sin(x / 23) * 3) / 9) % 4) + 4) % 4;
+          const base = [C.sand, C.shale, C.lime, [150, 110, 80]][band];
+          return mix(base, [220, 210, 190], n * 0.15);
+        }
+        if (r < 112) return n > 0.92 ? [30, 30, 34] : n > 0.85 ? [232, 226, 222] : mix(C.granite, [190, 150, 150], n2 * 0.5);
+        return mix(C.basalt, C.peri, (r - 112) / 8);
+      }
+      case 2: { // peridotite with olivine; a little partial melt at the top (asthenosphere)
+        if (r < 10 && n2 > 0.6) return mix([200, 70, 20], [250, 150, 40], (Math.sin(t / 300 + x / 7) + 1) / 2);
+        return n > 0.9 ? C.olivine : mix(C.peri, [80, 110, 56], n2 * 0.6);
+      }
+      case 3: { // bridgmanite rock, red-hot and slowly churning
+        const flow = Math.sin(x / 17 + r / 11 + t / 2500) * 0.5 + 0.5;
+        return mix(C.lower, C.lowerHot, flow * 0.6 + n * 0.2);
+      }
+      case 4: { // liquid iron and nickel, swirling
+        const swirl = Math.sin(x / 9 + Math.sin(r / 13 + t / 700) * 2 + t / 900) * Math.cos(r / 8 - t / 1100);
+        return mix(C.outer, C.outerHot, Math.max(0, swirl) * 0.8 + n * 0.1);
+      }
+      case 5: { // solid iron crystal, faceted, glowing brighter toward the centre
+        const facet = ((Math.abs(((x + r) % 16) - 8) + Math.abs(((x - r + 160) % 16) - 8)) % 10) / 10;
+        const glow = 0.3 + 0.7 * (r / 120) + Math.sin(t / 400) * 0.05;
+        return mix([236, 176, 72], C.innerHot, Math.min(1, glow * 0.5 + facet * 0.45 + n * 0.08));
+      }
+      default: { // the far side: the same layers in reverse, squeezed into one screen
+        if (r < 14) return mix(C.inner, C.innerHot, n * 0.3);
+        if (r < 38) return mix(C.outer, C.outerHot, Math.max(0, Math.sin(x / 9 + r / 5 + t / 800)) * 0.7);
+        if (r < 66) return mix(C.lower, C.lowerHot, n2 * 0.6);
+        if (r < 88) return n > 0.9 ? C.olivine : mix(C.peri, [80, 110, 56], n2 * 0.6);
+        if (r < 104) return n > 0.9 ? [232, 226, 222] : mix(C.granite, [190, 150, 150], n2 * 0.5);
+        if (r < 112) return mix(C.clay, C.sand, n2);
+        return mix(C.humus, [90, 60, 38], n2 * 0.6);
       }
     }
-    return WATER[WATER.length - 1][1];
   }
-  function metersAt(z) {
-    if (z <= 0) return 0;
-    if (z >= 7) return FLOOR;
-    const i = Math.floor(z), f = z - i;
-    const bottom = i < 6 ? TOPS[i + 1] : FLOOR;
-    return TOPS[i] + (bottom - TOPS[i]) * f;
-  }
-  function rowMeters(worldY) {
-    if (worldY < 0) return Math.max(0, 6 * (worldY - WATERLINE) / -WATERLINE);
-    return metersAt(Math.min(6.99, worldY / 120));
-  }
-  // Where the sub sits in world rows. It slides down through each zone as points come in
-  // (continuous across zone edges), from the waterline on the title screen to just above the chest.
-  function subWorldAt(z) {
-    if (z < 0) return -84 + (z + 1) * 100;
-    if (z >= 6) return 720 + 16 + Math.min(1, z - 6) * 40;
-    return z * 120 + 16;
-  }
-  // The camera rests on the zone's own scene and only moves to keep the sub between rows 12 and 84 on screen.
-  function camLimits(z) {
-    const w = subWorldAt(z);
-    return [(w - 84) / 120, (w - 12) / 120];
-  }
-  const camHome = (z) => (z < 0 ? z : Math.min(6, Math.floor(z)));
-  const clampCam = (c, z) => { const [lo, hi] = camLimits(z); return Math.max(-1, Math.min(6, Math.max(lo, Math.min(hi, c)))); };
+  const SKY = (k) => [92 + 60 * k, 188 + 30 * k, 252];
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
   // ---------- state ----------
-  let g, img, canvas;
-  let pos = -1, cam = -1, from = -1, to = -1, t0 = 0, dur = 0, doneCb = null, vel = 0;
-  let chest = 0, chestTarget = 0, shake = 0;
-  let onFrame = null;
-  const snow = [], bubbles = [], sparks = [], stars = [];
+  let g, img, canvas, onFrame = null;
+  let pos = -1, cam = -1, from = -1, to = -1, t0 = 0, dur = 0, doneCb = null;
+  let flash = 0, shake = 0;
+  const chips = [], gems = [], floaters = [], rings = [], fireworks = [];
   const rnd = (a, b) => a + Math.random() * (b - a);
-  function seeded(seed) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
-  // Trench wall profiles (fixed per page load).
-  const wallL = [], wallR = [];
-  { const r = seeded(7); let a = 18, b = 18; for (let y = 0; y < 240; y++) { a = Math.max(6, Math.min(34, a + (r() - 0.5) * 5)); b = Math.max(6, Math.min(34, b + (r() - 0.5) * 5)); wallL.push(a); wallR.push(b); } }
-  { const r = seeded(11); for (let i = 0; i < 40; i++) stars.push({ x: r() * W, y: r() * 120, p: r() * 6.28, c: r() < 0.5 ? '#7cf8f8' : '#b8f818' }); }
-  for (let i = 0; i < 46; i++) snow.push({ x: rnd(0, W), y: rnd(0, H), s: rnd(0.2, 1) });
-
-  // ---------- zone props ----------
-  function reef(sy, t) {
-    // sand floor
-    const hole = pos > 0.62; // the drill has punched through the reef floor
-    g.fillStyle = '#e8c070';
-    if (hole) { g.fillRect(0, sy + 104, 88, 16); g.fillRect(112, sy + 104, W - 112, 16); } else g.fillRect(0, sy + 104, W, 16);
-    g.fillStyle = '#c89848';
-    for (let x = 3; x < W; x += 9) if (!hole || x < 86 || x > 112) g.fillRect(x, sy + 108 + (x % 3) * 3, 2, 1);
-    if (hole) { g.fillStyle = '#a07838'; for (let y = 0; y < 16; y += 2) { g.fillRect(86 + (y % 4 ? 0 : 1), sy + 104 + y, 2, 2); g.fillRect(112 - (y % 4 ? 0 : 1), sy + 104 + y, 2, 2); } }
-    // seaweed
-    for (const x0 of [12, 30, 150, 176, 188]) {
-      for (let y = 0; y < 34; y += 2) {
-        const off = Math.round(Math.sin(t / 700 + y / 6 + x0) * (y / 12));
-        g.fillStyle = y % 4 ? '#38a838' : '#58d854'; g.fillRect(x0 + off, sy + 104 - y, 2, 2);
-      }
-    }
-    // coral
-    const coral = (x, h, c1, c2) => {
-      g.fillStyle = c1; g.fillRect(x, sy + 104 - h, 3, h);
-      g.fillRect(x - 4, sy + 104 - h + 6, 4, 2); g.fillRect(x - 4, sy + 104 - h + 2, 2, 5);
-      g.fillRect(x + 3, sy + 104 - h + 9, 4, 2); g.fillRect(x + 5, sy + 104 - h + 4, 2, 6);
-      g.fillStyle = c2; g.fillRect(x, sy + 104 - h, 3, 1); g.fillRect(x - 4, sy + 104 - h + 2, 2, 1); g.fillRect(x + 5, sy + 104 - h + 4, 2, 1);
-    };
-    coral(52, 20, '#f86878', '#fcb8b8'); coral(70, 13, '#f87818', '#fcc890'); coral(128, 17, '#c048f8', '#e8b8fc'); coral(110, 10, '#f86878', '#fcb8b8');
-    g.fillStyle = '#f8a830'; g.fillRect(140, sy + 99, 9, 5); g.fillStyle = '#fcd070'; g.fillRect(141, sy + 99, 7, 1); // brain coral
-    // clownfish pair and a school of tangs
-    const cx = ((t / 40) % 260) - 30;
-    draw(g, 'clown', cx, sy + 80 + Math.sin(t / 300) * 2);
-    draw(g, 'clown', cx - 12, sy + 86 + Math.sin(t / 340) * 2);
-    for (let i = 0; i < 5; i++) {
-      const fx = W + 20 - ((t / 28 + i * 9) % 280);
-      draw(g, 'fish', fx, sy + 30 + (i % 3) * 6 + Math.sin(t / 400 + i) * 2, { pal: { X: '#3c7cfc' }, flip: true });
-    }
+  // Where the drill's top edge sits in world rows for a position.
+  function drillWorldAt(z) {
+    if (z < 0) return SURFACE - 25 + (z + 1) * (16 - SURFACE + 25);
+    if (z >= 6) return 736 + Math.min(1, z - 6) * 80;
+    return z * 120 + 16;
   }
-  function sunlight(sy, t) {
-    // a whale passing far behind
-    g.globalAlpha = 0.28;
-    draw(g, 'whale', W + 40 - ((t / 70) % (W + 90)), sy + 22, { pal: { X: '#0a3c8c' } });
-    g.globalAlpha = 1;
-    draw(g, 'turtle', ((t / 55) % 260) - 30, sy + 74 + Math.sin(t / 500) * 3);
-    for (let i = 0; i < 9; i++) {
-      const fx = W + 10 - ((t / 22 + (i % 3) * 7 + Math.floor(i / 3) * 3) % 260);
-      draw(g, 'fish', fx, sy + 48 + Math.floor(i / 3) * 5 + Math.sin(t / 300 + i) * 1.5, { pal: { X: '#c8d8e8' }, flip: true });
-    }
-  }
-  function twilight(sy, t) {
-    const jel = [[30, 40], [150, 70], [90, 96]];
-    jel.forEach(([x, y], i) => {
-      const fr = Math.floor(t / 420 + i) % 2 ? 'jellyA' : 'jellyB';
-      g.globalAlpha = 0.85;
-      draw(g, fr, x + Math.sin(t / 900 + i) * 6, sy + y + Math.sin(t / 700 + i * 2) * 5);
-      g.globalAlpha = 1;
-    });
-    for (let i = 0; i < 6; i++) {
-      const fx = ((t / 30 + i * 37) % 240) - 20, fy = sy + 20 + i * 15;
-      g.fillStyle = '#1a2050'; g.fillRect(fx, fy, 4, 2);
-      g.fillStyle = (Math.floor(t / 250 + i) % 3) ? '#7cf8f8' : '#1a2050'; g.fillRect(fx + 1, fy + 1, 1, 1);
-    }
-  }
-  function midnight(sy, t) {
-    stars.forEach((s) => {
-      const a = 0.5 + 0.5 * Math.sin(t / 500 + s.p);
-      if (a < 0.35) return;
-      g.globalAlpha = a; g.fillStyle = s.c; g.fillRect(s.x, sy + s.y, 1, 1); g.globalAlpha = 1;
-    });
-    const ax = W + 20 - ((t / 60) % (W + 50));
-    draw(g, 'angler', ax, sy + 78, { flip: true });
-    const lit = Math.floor(t / 300) % 4 !== 0;
-    if (lit) { g.globalAlpha = 0.3; g.fillStyle = '#f8f878'; g.fillRect(ax - 1, sy + 75, 7, 5); g.globalAlpha = 0.6; g.fillRect(ax + 1, sy + 76, 3, 3); g.globalAlpha = 1; }
-  }
-  function abyss(sy, t) {
-    // giant squid tentacles reaching in from the right
-    for (let k = 0; k < 3; k++) {
-      for (let i = 0; i < 46; i++) {
-        const x = W - i * 1.3, y = sy + 30 + k * 18 + Math.sin(t / 600 + i / 7 + k) * (i / 6);
-        g.fillStyle = i % 5 ? '#a02818' : '#e85840'; g.fillRect(Math.round(x), Math.round(y), 2, 2);
-      }
-    }
-    draw(g, 'dumbo', 30 + Math.sin(t / 1400) * 14, sy + 66 + Math.sin(t / 500) * 4);
-  }
-  function hadal(sy, t) {
-    for (let y = 0; y < 120; y += 2) {
-      const a = wallL[y], b = wallR[y];
-      g.fillStyle = '#0e0e22'; g.fillRect(0, sy + y, a, 2); g.fillRect(W - b, sy + y, b, 2);
-      g.fillStyle = '#22224a'; g.fillRect(a - 2, sy + y, 2, 2); g.fillRect(W - b, sy + y, 2, 2);
-    }
-    draw(g, 'snail', 40 + ((t / 90) % 120), sy + 88 + Math.sin(t / 400) * 2);
-    for (let i = 0; i < 4; i++) { g.fillStyle = '#c8b8a0'; g.fillRect(60 + i * 23 + Math.sin(t / 250 + i) * 3, sy + 40 + i * 13, 2, 1); }
-  }
-  function deep(sy, t) {
-    g.fillStyle = '#16141e'; g.fillRect(0, sy + 100, W, 20);
-    g.fillStyle = '#2a2632'; for (let x = 2; x < W; x += 7) g.fillRect(x, sy + 102 + (x % 4), 2, 1);
-    g.fillStyle = '#201c2a'; g.fillRect(20, sy + 94, 18, 6); g.fillRect(24, sy + 91, 10, 3); g.fillRect(158, sy + 96, 22, 4); g.fillRect(164, sy + 93, 9, 3);
-    // treasure chest; lid lifts as chest -> 1
-    const cxp = 93, cyp = sy + 90;
-    if (chest > 0.05) {
-      // dithered beams of light rising from the open chest
-      g.globalAlpha = Math.min(1, chest) * 0.55; g.fillStyle = '#f8d878';
-      for (let y = 0; y < 26; y++) {
-        const spread = 6 + y * 0.6;
-        for (let x = Math.round(cxp + 7 - spread); x < cxp + 7 + spread; x++) if ((x + y) % 3 === 0 && (x * 7 + y * 3 + Math.floor(t / 120)) % 5 < 2) g.fillRect(x, cyp + 2 - y, 1, 1);
-      }
-      g.globalAlpha = 1;
-      g.fillStyle = '#f8b800'; g.fillRect(cxp + 1, cyp + 1, 12, 2); g.fillStyle = '#fcfc98'; g.fillRect(cxp + 3, cyp, 3, 1); g.fillRect(cxp + 8, cyp + 1, 2, 1);
-    }
-    draw(g, 'chestBody', cxp, cyp + 3);
-    draw(g, 'chestLid', cxp, cyp - Math.round(chest * 5));
-    if (Math.floor(t / 600) % 3 === 0 && chest < 0.05) { g.fillStyle = '#ffffff'; g.fillRect(cxp + 11, cyp + 4, 1, 1); g.fillRect(cxp + 10, cyp + 5, 3, 1); g.fillRect(cxp + 11, cyp + 6, 1, 1); }
-  }
-  const PROPS = [reef, sunlight, twilight, midnight, abyss, hadal, deep];
-
-  function surface(sy, t) {
-    // sun and clouds above the waterline (world y -120 .. -68)
-    g.fillStyle = '#fcf0a8'; g.fillRect(156, sy + 10, 14, 14); g.fillStyle = '#f8d878'; g.fillRect(158, sy + 8, 10, 18); g.fillRect(154, sy + 12, 18, 10);
-    const cloud = (x, y) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, 22, 5); g.fillRect(x + 4, y - 3, 10, 3); g.fillRect(x + 14, y - 2, 5, 2); };
-    cloud(((t / 120) % 260) - 30, sy + 18); cloud(((t / 160 + 120) % 260) - 30, sy + 30);
-    // waves
-    const wl = sy + (WATERLINE + 120);
-    for (let x = 0; x < W; x += 2) {
-      const h = Math.round(Math.sin(t / 400 + x / 9) * 1.5);
-      g.fillStyle = '#ffffff'; g.fillRect(x, wl + h - 1, 2, 1);
-      g.fillStyle = '#8cdcfc'; g.fillRect(x, wl + h, 2, 2);
-    }
+  const camHome = (z) => (z < 0 ? z : Math.min(6, Math.floor(z)));
+  function clampCam(c, z) {
+    const w = drillWorldAt(z);
+    return Math.max(-1, Math.min(6, Math.max((w - 84) / 120, Math.min((w - 12) / 120, c))));
   }
 
-  function drawWater() {
+  function drawGround(top, t) {
     const d = img.data;
-    const top = cam * 120;
     for (let y = 0; y < H; y++) {
-      const wy = top + y;
-      let c;
-      if (wy < WATERLINE) { const k = Math.max(0, Math.min(1, (wy + 120) / 52)); c = [60 + 108 * k, 188 + 40 * k, 252]; } else c = waterAt(rowMeters(wy));
+      const wy = Math.floor(top + y);
       for (let x = 0; x < W; x++) {
+        let c;
+        if (wy < SURFACE - 3) c = SKY(Math.max(0, Math.min(1, (wy + 120) / 90)));
+        else if (wy < SURFACE) c = hash(x, wy) > 0.3 ? [72, 168, 56] : [104, 200, 72]; // grass
+        else if (wy < 0) c = mix(C.humus, [90, 60, 38], hash(x >> 2, wy >> 2) * 0.6);
+        else c = rock(Math.min(6, Math.floor(wy / 120)), wy % 120, x, t);
         const th = BAYER[((y & 3) << 2) | (x & 3)], i = (y * W + x) * 4;
-        d[i] = Math.min(255, Math.floor(c[0] / 20 + th) * 20);
-        d[i + 1] = Math.min(255, Math.floor(c[1] / 20 + th) * 20);
-        d[i + 2] = Math.min(255, Math.floor(c[2] / 20 + th) * 20);
+        d[i] = Math.min(255, Math.floor(c[0] / 16 + th) * 16);
+        d[i + 1] = Math.min(255, Math.floor(c[1] / 16 + th) * 16);
+        d[i + 2] = Math.min(255, Math.floor(c[2] / 16 + th) * 16);
         d[i + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
   }
 
+  // Things embedded in each layer (drawn over the rock).
+  function props(top, t) {
+    const at = (layer, r) => layer * 120 + r - top;
+    // surface: sun, clouds
+    if (top < 0) {
+      const sy = -120 - top;
+      g.fillStyle = '#f8d878'; g.fillRect(160, sy + 12, 12, 12); g.fillRect(158, sy + 14, 16, 8); g.fillRect(162, sy + 10, 8, 16);
+      const cloud = (x, y) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, 22, 5); g.fillRect(x + 4, y - 3, 10, 3); };
+      cloud(((t / 120) % 260) - 30, sy + 26); cloud(((t / 170 + 120) % 260) - 30, sy + 40);
+      g.fillStyle = '#58a838'; for (let x = 4; x < W; x += 13) g.fillRect(x, SURFACE - top - 5, 1, 3); // tufts
+    }
+    // topsoil: roots, worms, a lost coin
+    g.fillStyle = '#c8a070';
+    for (const [x0, len] of [[22, 30], [58, 18], [150, 34], [176, 22]]) for (let r = 0; r < len; r++) g.fillRect(x0 + Math.round(Math.sin(r / 4 + x0) * 2), at(0, r) - 0, 1, 1);
+    for (let k = 0; k < 3; k++) {
+      const wx = 30 + k * 60 + Math.sin(t / 900 + k) * 8, wy = at(0, 20 + k * 9);
+      for (let s = 0; s < 6; s++) { g.fillStyle = s === 5 ? '#f8a8b0' : '#e87888'; g.fillRect(Math.round(wx + s), Math.round(wy + Math.sin(t / 200 + s + k) * 1.5), 1, 1); }
+    }
+    g.fillStyle = '#f8b800'; g.fillRect(140, at(0, 60), 4, 3); g.fillStyle = '#fff0a0'; g.fillRect(141, at(0, 60), 2, 1);
+    // crust: fossil, water-filled sandstone, gold vein, geodes
+    draw('ammonite', 40, at(1, 20));
+    g.fillStyle = '#58a8f8'; for (let x = 120; x < 190; x += 5) g.fillRect(x + (x % 3), at(1, 31) + (x % 2), 1, 1); // aquifer
+    g.fillStyle = '#f8c800';
+    for (let s = 0; s < 40; s++) g.fillRect(150 + s, at(1, 70) + Math.round(Math.sin(s / 3) * 3 + s / 4), 1, 1); // gold vein
+    if (Math.floor(t / 300) % 4 === 0) { g.fillStyle = '#ffffff'; g.fillRect(170, at(1, 74), 1, 1); }
+    draw('geode', 30, at(1, 84)); draw('geode', 60, at(1, 100));
+    // upper mantle: diamonds form ~150 km down
+    for (const [x, r] of [[34, 48], [150, 56], [170, 44]]) {
+      draw('diamond', x, at(2, r));
+      if ((Math.floor(t / 250) + x) % 5 === 0) { g.fillStyle = '#ffffff'; g.fillRect(x + 2, at(2, r) - 2, 1, 9); g.fillRect(x - 2, at(2, r) + 2, 9, 1); }
+    }
+    // core-mantle boundary glow
+    g.globalAlpha = 0.35; g.fillStyle = '#f8a040'; g.fillRect(0, at(3, 112), W, 8); g.globalAlpha = 1;
+    // the centre of the Earth
+    const cy = at(5, 116);
+    if (cy > -10 && cy < H + 10) { g.fillStyle = '#e83020'; g.fillRect(20, cy, 6, 1); g.fillRect(174, cy, 6, 1); }
+  }
+
+  // ---------- China (the far side, after the flip) ----------
+  function china(t) {
+    for (let y = 0; y < H; y++) { const c = SKY(y / 90); g.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; g.fillRect(0, y, W, 1); }
+    g.fillStyle = '#f8d878'; g.fillRect(28, 14, 12, 12);
+    // hills with the Great Wall along the ridge
+    g.fillStyle = '#5c9c48';
+    for (let x = 0; x < W; x++) { const hgt = 62 + Math.sin(x / 22) * 10 + Math.sin(x / 9) * 3; g.fillRect(x, hgt, 1, H - hgt); }
+    g.fillStyle = '#a89078';
+    for (let x = 0; x < W; x++) {
+      const hgt = Math.round(60 + Math.sin(x / 22) * 10 + Math.sin(x / 9) * 3);
+      g.fillRect(x, hgt - 3, 1, 3);
+      if (x % 4 < 2) g.fillRect(x, hgt - 5, 1, 2); // battlements
+      if (x % 46 === 10) g.fillRect(x - 3, hgt - 10, 7, 8); // watchtower
+    }
+    draw('pagoda', 150, 74);
+    g.fillStyle = '#4c8c38'; g.fillRect(0, 104, W, 16);
+    // the hole the drill came out of
+    g.fillStyle = '#3e281a'; g.fillRect(86, 104, 28, 4);
+    // fireworks
+    if (!reduced && Math.random() < 0.05) {
+      const fx = rnd(20, 180), fy = rnd(10, 45), col = ['#f86878', '#f8d878', '#58d854', '#3cbcfc', '#c890ff'][Math.floor(rnd(0, 5))];
+      for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; fireworks.push({ x: fx, y: fy, vx: Math.cos(a) * rnd(0.6, 1.1), vy: Math.sin(a) * rnd(0.6, 1.1), life: 40, col }); }
+    }
+    for (let i = fireworks.length - 1; i >= 0; i--) {
+      const f = fireworks[i]; f.x += f.vx; f.y += f.vy; f.vy += 0.02; if (--f.life <= 0) { fireworks.splice(i, 1); continue; }
+      g.fillStyle = f.col; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1);
+    }
+  }
+
+  // ---------- frame ----------
+  let lastMat = [120, 100, 80];
   function frame(now) {
-    const t = now;
-    const prev = pos;
+    const t = now, prev = pos;
     if (dur) {
       const k = Math.min(1, (now - t0) / dur);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       pos = from + (to - from) * e;
       if (k >= 1) { dur = 0; pos = to; const cb = doneCb; doneCb = null; if (cb) setTimeout(cb, 0); }
     }
-    const prevCam = cam;
     cam = clampCam(cam + (camHome(pos) - cam) * (reduced ? 1 : 0.06), pos);
-    vel = (cam - prevCam) * 120;
     const moving = Math.abs(pos - prev) > 0.0004;
-    chest += (chestTarget - chest) * 0.06;
+    const sx = shake > 0 && !reduced ? Math.round(rnd(-shake, shake)) : 0;
+    shake = Math.max(0, shake - 0.15);
 
-    drawWater();
+    g.save();
+    g.translate(sx, 0);
+    const inChina = pos >= 7;
     const top = cam * 120;
-    // surface scene sits in world rows -120..-1
-    if (top < 0) surface(-120 - top, t);
-    // sun rays in the bright zones
-    if (cam < 1.6) {
-      g.globalAlpha = Math.max(0, 0.12 * (1.6 - cam) / 1.6);
-      g.fillStyle = '#ffffff';
-      for (let i = 0; i < 6; i++) {
-        const x0 = ((i * 41 + t / 90) % 260) - 40;
-        for (let y = 0; y < H; y += 2) g.fillRect(x0 + y * 0.45, y, 6, 2);
+    const bob = reduced || moving ? 0 : Math.round(Math.sin(t / 450));
+    let dx = 92, dy = Math.round(drillWorldAt(pos) - top) + bob;
+    if (inChina) {
+      china(t);
+      dy = 80; // poking out of the ground, drill up after the flip
+    } else {
+      drawGround(top, t);
+      props(top, t);
+      // the shaft the drill has bored, from the surface down to the drill
+      const shaftTop = Math.max(0, SURFACE - top), shaftBot = dy + 4;
+      if (pos > -0.95 && shaftBot > shaftTop) {
+        g.fillStyle = '#16100c'; g.fillRect(dx + 2, shaftTop, 12, shaftBot - shaftTop);
+        g.fillStyle = '#3a2a20';
+        for (let y = shaftTop - ((top | 0) % 8); y < shaftBot; y += 8) if (y >= shaftTop) { g.fillRect(dx + 2, y, 12, 1); }
+        g.fillRect(dx + 1, shaftTop, 1, shaftBot - shaftTop); g.fillRect(dx + 14, shaftTop, 1, shaftBot - shaftTop);
       }
-      g.globalAlpha = 1;
-    }
-    for (let i = 0; i < PROPS.length; i++) {
-      const sy = i * 120 - top;
-      if (sy > -120 && sy < H) PROPS[i](sy, t);
+      // heat haze tint by depth
+      const heat = Math.max(0, Math.min(1, (pos - 1.5) / 3.5));
+      if (heat > 0) { g.globalAlpha = heat * 0.12; g.fillStyle = '#f86020'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     }
 
-    // marine snow streams upward while diving
-    snow.forEach((p) => {
-      p.y += -vel * (0.6 + p.s) + 0.05 * p.s;
-      if (p.y < -2) { p.y = H + 1; p.x = rnd(0, W); }
-      if (p.y > H + 2) { p.y = -1; p.x = rnd(0, W); }
-      if (top + p.y < WATERLINE) return;
-      g.globalAlpha = 0.25 + 0.45 * p.s; g.fillStyle = '#dce8f8';
-      g.fillRect(Math.round(p.x), Math.round(p.y), 1, Math.abs(vel) > 0.6 ? 3 : 1);
-    });
-    g.globalAlpha = 1;
-
-    // headlight cone in the dark zones
-    const subX = 92, bob = reduced ? 0 : Math.round(Math.sin(t / 450) * 1.5);
-    const shk = moving && !reduced ? Math.round(rnd(-1, 1)) : 0;
-    const subY = Math.round(subWorldAt(pos) - cam * 120) + bob;
-    if (cam > 1.3) {
-      g.globalAlpha = Math.min(0.22, (cam - 1.3) * 0.15);
-      g.fillStyle = '#fcf0a8';
-      for (let y = subY + 25; y < H; y++) {
-        const half = (y - subY - 25) * 0.55 + 2;
-        for (let x = Math.round(subX + 8 - half); x < subX + 8 + half; x++) if ((x + y) % 2 === 0) g.fillRect(x, y, 1, 1);
-      }
-      g.globalAlpha = 1;
+    // rock chips flying off the drill bit while digging
+    const tipY = dy + 24;
+    if (moving && !inChina && Math.random() < 0.8) {
+      const id = ((tipY + top) / 4) | 0, col = img.data;
+      const pi = (Math.max(0, Math.min(H - 1, tipY)) * W + 100) * 4;
+      lastMat = [col[pi], col[pi + 1], col[pi + 2]];
+      for (let k = 0; k < 2; k++) chips.push({ x: 100 + rnd(-3, 3), y: tipY, vx: rnd(-1.6, 1.6), vy: rnd(-1.4, -0.2), life: 30 + (id % 5), c: `rgb(${lastMat[0]},${lastMat[1]},${lastMat[2]})` });
     }
-
-    // bubbles from the propeller
-    if (Math.random() < (moving ? 0.7 : 0.12) && top + subY > WATERLINE + 4) bubbles.push({ x: subX + 6 + rnd(0, 4), y: subY, life: 0 });
-    for (let i = bubbles.length - 1; i >= 0; i--) {
-      const b = bubbles[i];
-      b.life++; b.y -= 0.5 + Math.abs(vel) * 0.6; b.x += Math.sin(b.life / 5) * 0.3;
-      if (b.y < -3 || top + b.y < WATERLINE) { bubbles.splice(i, 1); continue; }
-      g.fillStyle = '#cfefff'; g.fillRect(Math.round(b.x), Math.round(b.y), b.life % 30 > 15 ? 2 : 1, b.life % 30 > 15 ? 2 : 1);
+    for (let i = chips.length - 1; i >= 0; i--) {
+      const p = chips[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.08; if (--p.life <= 0 || p.y > H) { chips.splice(i, 1); continue; }
+      g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
     }
 
     // the Drillion
     const spin = Math.floor(t / (moving ? 40 : 160)) % 2;
-    draw(g, spin ? 'propA' : 'propB', subX + shk, subY);
-    draw(g, 'body', subX + shk, subY + 3);
-    draw(g, spin ? 'drillA' : 'drillB', subX + shk, subY + 18);
-
-    // sparkles when the chest opens
-    if (chestTarget > 0 && Math.random() < 0.5) sparks.push({ x: 99 + rnd(-4, 6), y: (6 * 120 - top) + 90, vx: rnd(-0.7, 0.7), vy: rnd(-1.6, -0.6), life: 60 });
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      const s = sparks[i]; s.x += s.vx; s.y += s.vy; s.vy += 0.02; if (--s.life <= 0) { sparks.splice(i, 1); continue; }
-      g.fillStyle = s.life % 8 < 4 ? '#f8d878' : '#ffffff'; g.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+    if (inChina) {
+      // flipped: drill pointing up out of the hole
+      const base = 80 + bob;
+      drawV(spin ? 'drillA' : 'drillB', dx, base);
+      drawV('body', dx, base + 6);
+      drawV('top', dx, base + 21);
+    } else {
+      draw('top', dx, dy);
+      draw('body', dx, dy + 3);
+      draw(spin ? 'drillA' : 'drillB', dx, dy + 18);
     }
 
-    if (onFrame) onFrame(metersAt(pos), pos);
-    if (!(document.hidden)) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 250);
+    // celebration: gem burst, shock rings, floating score
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i]; r.r += 2.2; if (r.r > r.max) { rings.splice(i, 1); continue; }
+      g.globalAlpha = 1 - r.r / r.max; g.strokeStyle = r.c; g.lineWidth = 2;
+      g.beginPath(); g.arc(r.x, r.y, r.r, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+    }
+    for (let i = gems.length - 1; i >= 0; i--) {
+      const p = gems[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.vx *= 0.99; if (--p.life <= 0) { gems.splice(i, 1); continue; }
+      g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+      if (p.s > 1 && p.life % 6 < 3) { g.fillStyle = '#ffffff'; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+    }
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i]; f.y -= 0.35; if (--f.life <= 0) { floaters.splice(i, 1); continue; }
+      g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center';
+      g.globalAlpha = Math.min(1, f.life / 20);
+      g.fillStyle = '#000000'; g.fillText(f.text, f.x + 1, f.y + 1);
+      g.fillStyle = f.c; g.fillText(f.text, f.x, f.y);
+      g.globalAlpha = 1;
+    }
+    g.restore();
+    if (flash > 0) { g.globalAlpha = flash; g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; flash = Math.max(0, flash - 0.05); }
+
+    if (onFrame) onFrame(pos);
+    if (!document.hidden) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 250);
   }
 
   function drawIcon(cv, tier) {
@@ -350,9 +318,8 @@
     ctx.clearRect(0, 0, cv.width, cv.height);
     const base = TIER_COLORS[tier] || TIER_COLORS.junk;
     const darker = '#' + base.slice(1).match(/../g).map((h) => Math.round(parseInt(h, 16) * 0.62).toString(16).padStart(2, '0')).join('');
-    const pal = { X: base, x: darker, W: '#ffffff', w: '#ffffff', b: '#4a2c14', B: '#8c5c2c', R: '#e83020' };
-    const rows = ICONS[tier] || ICONS.junk;
-    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { ctx.fillStyle = pal[ch]; ctx.fillRect(x + 2, y + 2, 1, 1); } }));
+    const pal = { X: base, x: darker, W: '#ffffff', k: '#2a2a34', g: '#6c6c7c', G: '#9c9cac', R: '#e83020', B: '#3cbcfc' };
+    (ICONS[tier] || ICONS.junk).forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { ctx.fillStyle = pal[ch]; ctx.fillRect(x + 2, y + 2, 1, 1); } }));
   }
 
   window.DRILLION.art = {
@@ -362,8 +329,21 @@
     },
     moveTo(z, ms, cb) { from = pos; to = z; t0 = performance.now(); dur = reduced ? Math.min(ms, 250) : ms; doneCb = cb || null; if (!dur) { pos = z; if (cb) cb(); } },
     jump(z) { pos = from = to = z; dur = 0; cam = clampCam(camHome(z), z); },
-    openChest(v) { chestTarget = v ? 1 : 0; if (!v) chest = 0; },
+    // A burst of gems from the drill for a good answer: level 1 (common) .. 5 (legendary).
+    celebrate(level, points) {
+      const x = 100, y = Math.round(drillWorldAt(pos) - cam * 120) + 12;
+      const cols = BURST[Math.max(0, Math.min(4, level - 1))];
+      const n = reduced ? 6 : 8 + level * 10;
+      for (let i = 0; i < n; i++) {
+        const a = rnd(0, Math.PI * 2), sp = rnd(0.6, 1.2 + level * 0.35);
+        gems.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.8, life: 40 + level * 8, c: cols[i % cols.length], s: Math.random() < 0.5 ? 2 : 1 });
+      }
+      floaters.push({ x, y: y - 6, text: '+' + points, life: 70, c: cols[0] });
+      if (level >= 3) rings.push({ x, y, r: 2, max: 30 + level * 12, c: cols[0] });
+      if (level >= 4) { shake = 2.5; flash = level >= 5 ? 0.6 : 0.3; }
+      if (level >= 5) { rings.push({ x, y, r: 2, max: 110, c: '#ffffff' }); floaters.push({ x, y: 22, text: 'LEGENDARY!', life: 90, c: '#f8d878' }); }
+    },
     get pos() { return pos; },
-    metersAt, drawIcon,
+    drawIcon,
   };
 })();

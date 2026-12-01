@@ -1,4 +1,4 @@
-/* DRILLION — one deep-sea arcade cabinet: a pixel viewport on top, a small console below. */
+/* DRILLION — one underground arcade cabinet: a pixel viewport on top, a small console below. */
 :root {
   color-scheme: dark;
   --abyss: #070a1f;        /* page */
@@ -163,7 +163,7 @@ b { color: var(--brass); font-weight: 400; }
 .catch canvas { width: 56px; height: 56px; image-rendering: pixelated; background: #050816; border: 2px solid var(--rivet); }
 .answer { font-size: var(--big); overflow-wrap: anywhere; min-width: 0; }
 .badge { font-family: var(--font-display); font-size: var(--small); padding: 6px 8px 5px; color: var(--ink); background: var(--tc, var(--t-common)); }
-.points { font-family: var(--font-display); font-size: clamp(1.6rem, 7vw, 2.4rem); color: var(--tc, var(--foam)); text-shadow: 3px 3px 0 var(--ink); font-variant-numeric: tabular-nums; }
+.points { display: inline-block; justify-self: start; transform-origin: left center; font-family: var(--font-display); font-size: clamp(1.6rem, 7vw, 2.4rem); color: var(--tc, var(--foam)); text-shadow: 3px 3px 0 var(--ink); font-variant-numeric: tabular-nums; }
 .t-common { --tc: var(--t-common); }
 .t-uncommon { --tc: var(--t-uncommon); }
 .t-rare { --tc: var(--t-rare); }
@@ -185,6 +185,13 @@ b { color: var(--brass); font-weight: 400; }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* good-answer effects */
+.pop { animation: pop .45s steps(5); }
+.badge.shine { background-image: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.75) 45%, transparent 60%); background-size: 250% 100%; animation: pop .45s steps(5), shine 1.2s steps(10) .3s 2; }
+.viewport canvas.flip { animation: flip 1.2s steps(12); }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes flip { 0% { transform: rotate(0); } 100% { transform: rotate(360deg); } }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes shake { 0% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 100% { transform: translateX(0); } }
