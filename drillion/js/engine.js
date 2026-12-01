@@ -99,6 +99,10 @@
   const space = rows(D.spaceRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), type: f[2], tags: f[3] || '', fame: +f[4] }));
   const myth = rows(D.mythRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), culture: f[2], kind: f[3], dom: list(f[4], ' '), fame: +f[5] }));
   const gems = rows(D.gemsRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), colors: f[2] || '', tags: f[3] || '', fame: +f[4] }));
+  // General sets share one row format: name | aliases | tags | fame.
+  const gen = (raw) => rows(raw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), tags: list(f[2], ' '), fame: +f[3] }));
+  const animals = gen(D.animalsRaw), produce = gen(D.produceRaw), sports = gen(D.sportsRaw), instruments = gen(D.instrumentsRaw);
+  const states = gen(D.statesRaw), dogs = gen(D.dogsRaw), cars = gen(D.carsRaw), languages = gen(D.languagesRaw), dinos = gen(D.dinosRaw);
   const coins = rows(D.coinsRaw).map((f) => ({ name: f[0], aliases: list(f[1], ';'), tags: (f[2] || '').trim(), fame: +f[3] }));
 
   const DS = {
@@ -109,6 +113,15 @@
     myth: dataset('myth', 'a figure from myth', myth),
     gems: dataset('gems', 'a gemstone', gems),
     coins: dataset('coins', 'a currency', coins),
+    animals: dataset('animals', 'an animal', animals),
+    produce: dataset('produce', 'a fruit, vegetable, herb or nut', produce),
+    sports: dataset('sports', 'a sport', sports),
+    instruments: dataset('instruments', 'a musical instrument', instruments),
+    states: dataset('states', 'a US state', states),
+    dogs: dataset('dogs', 'a dog breed', dogs),
+    cars: dataset('cars', 'a car brand', cars),
+    languages: dataset('languages', 'a language', languages),
+    dinos: dataset('dinos', 'a dinosaur or prehistoric reptile', dinos),
   };
 
   // Things players often try that are not in a dataset (they get a retry, not a penalty).
@@ -152,7 +165,7 @@
 
   // ---------- prompt templates ----------
   // Each make() returns { key, text, test(entity, aliasNorm), fact(entity) } or null.
-  const T = { coins: [], gems: [], elements: [], myth: [], space: [], countries: [], capitals: [] };
+  const T = { coins: [], gems: [], elements: [], myth: [], space: [], countries: [], capitals: [], animals: [], produce: [], sports: [], instruments: [], states: [], dogs: [], cars: [], languages: [], dinos: [] };
   const add = (cat, ds, make, weight = 1) => T[cat].push({ ds, make, weight });
 
   // Inner core: countries of the world
@@ -324,6 +337,86 @@
     return { key: 'y-start-' + l, text: `Name a god or goddess (any mythology) whose name starts with ${l.toUpperCase()}.`, test: (e) => godlike(e) && first(e.name) === l, fact: (e) => (godlike(e) ? `${e.name} starts with ${first(e.name).toUpperCase()}.` : mythWhat(e)) };
   });
 
+  // General-knowledge sets: tag prompts and starts-with-a-letter prompts.
+  const has = (...tags) => (e) => tags.some((t) => e.tags.includes(t));
+  const tagT = (cat, key, text, pred, why) => add(cat, cat, () => ({ key: cat + '-' + key, text, test: pred, fact: (e) => `${e.name} ${why}.` }));
+  const letterT = (cat, noun, pool, min = 6, pred = () => true) => add(cat, cat, () => {
+    const l = pick(lettersWith(pool.filter(pred), min));
+    return { key: cat + '-L-' + l, text: `Name ${noun} that starts with the letter ${l.toUpperCase()}.`, test: (e, a) => pred(e) && (first(e.name) === l || (a && a[0] === l)), fact: (e) => (pred(e) ? `${e.name} starts with ${first(e.name).toUpperCase()}.` : `${e.name} doesn't fit.`) };
+  }, 2);
+
+  tagT('animals', 'mammal', 'Name a mammal.', has('m'), "isn't a mammal");
+  tagT('animals', 'bird', 'Name a bird.', has('b'), "isn't a bird");
+  tagT('animals', 'reptile', 'Name a reptile or amphibian.', has('r', 'a'), "isn't a reptile or amphibian");
+  tagT('animals', 'bug', 'Name an insect, spider or other creepy-crawly.', has('i'), "isn't a creepy-crawly");
+  tagT('animals', 'africa', 'Name an animal that lives wild in Africa.', has('AF'), "doesn't live wild in Africa");
+  tagT('animals', 'australia', 'Name an animal native to Australia.', has('AU'), "isn't native to Australia");
+  tagT('animals', 'samerica', 'Name an animal native to South America.', has('SA'), "isn't native to South America");
+  tagT('animals', 'namerica', 'Name an animal native to North America.', has('NA'), "isn't native to North America");
+  tagT('animals', 'asia', 'Name an animal native to Asia.', has('AS'), "isn't native to Asia");
+  tagT('animals', 'farm', 'Name a farm animal.', has('farm'), "isn't a farm animal");
+  tagT('animals', 'pet', 'Name an animal people keep as a pet.', has('pet'), "isn't a usual pet");
+  tagT('animals', 'night', 'Name an animal that is mostly active at night.', has('night'), "isn't nocturnal");
+  tagT('animals', 'extinct', 'Name an extinct animal (dinosaurs don\u2019t count).', has('x'), "isn't extinct");
+  letterT('animals', 'an animal', animals, 7);
+
+  tagT('produce', 'fruit', 'Name a fruit.', has('fruit'), "isn't a fruit");
+  tagT('produce', 'veg', 'Name a vegetable.', has('veg'), "isn't a vegetable");
+  tagT('produce', 'herb', 'Name a herb or spice.', has('herb'), "isn't a herb or spice");
+  tagT('produce', 'nut', 'Name a nut (peanuts count).', has('nut'), "isn't a nut");
+  tagT('produce', 'red', 'Name a fruit or vegetable that is usually red.', (e) => e.tags.includes('R') && has('fruit', 'veg')(e), "isn't usually red");
+  tagT('produce', 'green', 'Name a green vegetable.', (e) => e.tags.includes('G') && e.tags.includes('veg'), "isn't a green vegetable");
+  tagT('produce', 'yellow', 'Name a yellow or orange fruit.', (e) => has('Y', 'O')(e) && e.tags.includes('fruit'), "isn't a yellow or orange fruit");
+  tagT('produce', 'purple', 'Name a fruit or vegetable that is usually purple.', (e) => e.tags.includes('P') && has('fruit', 'veg')(e), "isn't usually purple");
+  letterT('produce', 'a fruit or vegetable', produce, 6, has('fruit', 'veg'));
+
+  tagT('sports', 'ball', 'Name a sport played with a ball.', has('ball'), "isn't played with a ball");
+  tagT('sports', 'team', 'Name a team sport.', has('team'), "isn't a team sport");
+  tagT('sports', 'olympic', 'Name a Summer Olympic sport.', has('olympic'), "isn't in the Summer Olympics");
+  tagT('sports', 'winter', 'Name a Winter Olympic sport.', has('winter'), "isn't a Winter Olympic sport");
+  tagT('sports', 'water', 'Name a sport done in or on water.', has('water'), "isn't a water sport");
+  tagT('sports', 'combat', 'Name a combat sport or martial art.', has('combat'), "isn't a combat sport");
+  tagT('sports', 'racket', 'Name a sport played with a racket or paddle.', has('racket'), "isn't played with a racket");
+  tagT('sports', 'noball', 'Name a sport that does NOT use a ball.', (e) => !e.tags.includes('ball'), 'uses a ball');
+  letterT('sports', 'a sport', sports, 5);
+
+  tagT('instruments', 'any', 'Name a musical instrument.', () => true, '?');
+  tagT('instruments', 'string', 'Name a string instrument.', has('string'), "isn't a string instrument");
+  tagT('instruments', 'wood', 'Name a woodwind instrument.', has('wood'), "isn't a woodwind instrument");
+  tagT('instruments', 'brass', 'Name a brass instrument.', has('brass'), "isn't a brass instrument");
+  tagT('instruments', 'perc', 'Name a percussion instrument.', has('perc'), "isn't a percussion instrument");
+  tagT('instruments', 'orch', 'Name an instrument you would find in an orchestra (not piano).', (e) => ['Violin', 'Viola', 'Cello', 'Double bass', 'Harp', 'Flute', 'Piccolo', 'Oboe', 'Clarinet', 'Bassoon', 'Trumpet', 'Trombone', 'Tuba', 'French horn', 'Timpani', 'Cymbals', 'Triangle', 'Snare drum', 'Glockenspiel', 'Xylophone', 'Celesta', 'Gong', 'Saxophone', 'Tambourine', 'Organ'].includes(e.name), "isn't a regular in the orchestra");
+  letterT('instruments', 'a musical instrument', instruments, 6);
+
+  tagT('states', 'any', 'Name a US state.', () => true, '?');
+  tagT('states', 'canada', 'Name a US state that borders Canada.', has('C'), "doesn't border Canada");
+  tagT('states', 'atlantic', 'Name a US state on the Atlantic coast.', has('A'), "isn't on the Atlantic");
+  tagT('states', 'nocoast', 'Name a US state with no ocean or Gulf coastline.', (e) => !has('A', 'P', 'G')(e), 'has a coastline');
+  tagT('states', 'words', 'Name a US state with two words in its name.', (e) => e.name.includes(' '), 'is one word');
+  tagT('states', 'enda', 'Name a US state whose name ends in A.', (e) => /a$/i.test(e.name), "doesn't end in A");
+  tagT('states', 'vowel', 'Name a US state that starts with a vowel.', (e) => /^[aeiou]/i.test(e.name), "doesn't start with a vowel");
+  letterT('states', 'a US state', states, 8);
+
+  tagT('dogs', 'any', 'Name a breed of dog.', () => true, '?');
+  tagT('dogs', 'terrier', 'Name a kind of terrier.', has('terrier'), "isn't a terrier");
+  tagT('dogs', 'hound', 'Name a hound (a dog bred to hunt by sight or smell).', has('hound'), "isn't a hound");
+  letterT('dogs', 'a dog breed', dogs, 5);
+
+  tagT('cars', 'any', 'Name a car brand.', () => true, '?');
+  for (const [c, adj] of [['DE', 'German'], ['JP', 'Japanese'], ['US', 'American'], ['IT', 'Italian'], ['GB', 'British']]) tagT('cars', c, `Name a ${adj} car brand.`, has(c), `isn't ${adj}`);
+  letterT('cars', 'a car brand', cars, 5);
+
+  tagT('languages', 'any', 'Name a language other than English.', (e) => e.name !== 'English', 'is English');
+  tagT('languages', 'europe', 'Name a language spoken mainly in Europe.', has('E'), "isn't mainly European");
+  tagT('languages', 'asia', 'Name a language spoken mainly in Asia.', has('A'), "isn't mainly Asian");
+  tagT('languages', 'africa', 'Name a language spoken in Africa.', has('F'), "isn't mainly African");
+  letterT('languages', 'a language', languages, 6);
+
+  tagT('dinos', 'any', 'Name a dinosaur.', has('c', 'h', 'o'), 'is not technically a dinosaur');
+  tagT('dinos', 'plant', 'Name a plant-eating dinosaur.', has('h'), "wasn't a plant-eater");
+  tagT('dinos', 'meat', 'Name a meat-eating dinosaur.', has('c'), "wasn't a meat-eater");
+  tagT('dinos', 'any2', 'Name a dinosaur or other prehistoric reptile.', () => true, '?');
+
   // Topsoil: buried coins and precious metal
   add('coins', 'coins', () => ({ key: 'b-coin', text: 'Name a currency, past or present.', test: () => true, fact: (e) => `${e.name}?` }), 2);
   add('coins', 'coins', () => ({ key: 'b-old', text: 'Name a coin or currency that is no longer used.', test: (e) => e.tags.includes('h'), fact: (e) => `The ${e.name.toLowerCase()} is still in use today.` }));
@@ -354,7 +447,7 @@
   // the far side of the planet ("dig to China"). Points past 500 are a bonus.
   const EARTH_D = 12742000; // Earth's diameter in metres
   const ZONES = [
-    { id: 'soil', name: 'TOPSOIL', top: 0, bottom: 2, pts: 50, cat: 'coins', theme: 'Buried Coins', rank: 'EARTHWORM', blurb: 'Roots, worms and the odd lost coin.' },
+    { id: 'soil', name: 'TOPSOIL', top: 0, bottom: 2, pts: 50, theme: 'Buried Coins', rank: 'EARTHWORM', blurb: 'Roots, worms and the odd lost coin.' },
     { id: 'crust', name: 'THE CRUST', top: 2, bottom: 35000, pts: 70, cat: 'gems', theme: 'Gems & Crystals', rank: 'MOLE', blurb: 'Layers of sedimentary rock, then granite. Crystals grow in the cracks.' },
     { id: 'upper', name: 'UPPER MANTLE', top: 35000, bottom: 660000, pts: 70, cat: 'elements', theme: 'Elements', rank: 'MINER', blurb: 'Solid green peridotite that creeps a few cm a year. Diamonds form here.' },
     { id: 'lower', name: 'LOWER MANTLE', top: 660000, bottom: 2890000, pts: 70, cat: 'myth', theme: 'The Underworld', rank: 'DEEP DRILLER', blurb: 'Crushing pressure and 2,000 °C rock. Hades would feel at home.' },
@@ -407,20 +500,30 @@
 
   // A fresh prompt for a zone. `recent` = keys from earlier dives (avoided when possible),
   // `inRun` = keys already asked this dive (never repeated).
+  // A fresh prompt for a layer. The topic is random, skipping topics already used this dig.
+  // `recent` = keys from earlier digs (avoided when possible), `inRun` = keys asked this dig.
+  const CATS = Object.keys(T);
+  const PREFIX = { c: 'countries', k: 'capitals', s: 'space', e: 'elements', y: 'myth', t: 'gems', b: 'coins' };
+  const catOf = (key) => { const head = key.split('-')[0]; return PREFIX[head] || head; };
   function promptFor(zoneIndex, recent, inRun) {
     const z = ZONES[zoneIndex];
     const avoid = new Set(recent || []);
     (inRun || []).forEach((k) => { avoid.add(k); avoid.add('run:' + k); });
-    let p = build(z.cat, avoid);
-    if (!p) p = build(z.cat, new Set((inRun || []).flatMap((k) => [k, 'run:' + k])));
-    return p ? Object.assign({ zone: z }, p) : null;
+    const usedCats = new Set((inRun || []).map(catOf));
+    const fresh = CATS.filter((c) => !usedCats.has(c));
+    const order = (fresh.length ? fresh : CATS).slice().sort(() => Math.random() - 0.5);
+    for (const cat of order) {
+      const p = build(cat, avoid) || build(cat, new Set((inRun || []).flatMap((k) => [k, 'run:' + k])));
+      if (p && !(inRun || []).includes(p.key)) return Object.assign({ zone: z, cat }, p);
+    }
+    return null;
   }
 
   // Rebuild a prompt from its saved key (used to resume a dive after the page updates).
   function rebuildOne(zoneIndex, key) {
     const z = ZONES[zoneIndex];
     const prefix = key.split('-').slice(0, 2).join('-');
-    for (const t of T[z.cat]) {
+    for (const t of CATS.flatMap((c) => T[c])) {
       for (let n = 0; n < 400; n++) {
         const p = t.make();
         if (!p) break;

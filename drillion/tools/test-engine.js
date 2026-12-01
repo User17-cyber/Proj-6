@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 global.window = {};
-for (const f of ['countries', 'elements', 'space', 'myth', 'treasure']) require(path.join(__dirname, '../js/data', f + '.js'));
+for (const f of ['countries', 'elements', 'space', 'myth', 'treasure', 'more']) require(path.join(__dirname, '../js/data', f + '.js'));
 require(path.join(__dirname, '../js/engine.js'));
 const E = window.DRILLION.engine;
 
@@ -45,16 +45,18 @@ check(E.rankFor(500) === 'WORLD DIGGER' && E.rankFor(10) === 'EARTHWORM', 'ranks
 // and even seven misses in a row (all prompts from one zone) still find fresh prompts.
 const seen = new Set();
 for (let r = 0; r < 400; r++) {
-  let total = 0; const keys = [];
+  let total = 0; const keys = []; const cats = [];
   const style = r % 4; // 0 always wrong, 1 weak, 2 strong, 3 perfect
   for (let turn = 0; turn < 7; turn++) {
     const z = E.zoneFor(total);
     const p = E.promptFor(z.index, [], keys);
     check(p && p.text && p.valid.length >= 5 && p.zone === z, `prompt for zone ${z.id}`);
+    cats.push(p.cat);
     check(!keys.includes(p.key), `no repeat within a dive (${p.key})`);
     keys.push(p.key); seen.add(p.key);
     total = Math.min(E.MAX_PTS, total + [0, 30, 85, 100][style]);
   }
+  check(new Set(cats).size === 7, 'seven different topics in a dig: ' + cats.join(','));
   if (style === 3) check(total === 700 && E.depthFor(total) === 12742000, 'perfect dive reaches China');
 }
 console.log('unique prompts seen across 400 dives:', seen.size);
@@ -75,6 +77,9 @@ function promptFor(key) {
 const used = new Set();
 const cases = [
   ['t-gem', 'Rubies', 'ok'], ['t-organic', 'Diamond', 'wrong'], ['b-old', 'Drachma', 'ok'], ['b-now', 'Doubloon', 'wrong'],
+  ['animals-mammal', 'Wombats', 'ok'], ['animals-bird', 'Koala', 'wrong'], ['produce-fruit', 'Strawberries', 'ok'], ['produce-nut', 'Carrot', 'wrong'],
+  ['sports-winter', 'Curling', 'ok'], ['instruments-brass', 'Tuba', 'ok'], ['states-canada', 'Montana', 'ok'], ['states-canada', 'Texas', 'wrong'],
+  ['dogs-terrier', 'Westie', 'ok'], ['cars-DE', 'Porsche', 'ok'], ['cars-DE', 'Ferrari', 'wrong'], ['languages-africa', 'Swahili', 'ok'], ['dinos-plant', 'T rex', 'wrong'],
   ['c-nb-4', 'Germany', 'ok'], ['c-nb-4', 'burkino faso', 'ok'], ['c-nb-4', 'Portugal', 'wrong'], ['c-nb-4', 'England', 'retry'],
   ['c-nb-4', 'Paris', 'retry'], ['c-nb-4', 'xyzzy', 'retry'], ['c-ll-', 'Switzerland', 'ok'], ['c-ll-', 'France', 'wrong'],
   ['c-island', 'Japan', 'ok'], ['c-end-stan', 'Kazakstan', 'ok'], ['c-start-b', 'Holland', 'wrong'],

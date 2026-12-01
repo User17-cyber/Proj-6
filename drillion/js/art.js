@@ -340,7 +340,8 @@
       }
       floaters.push({ x, y: y - 6, text: '+' + points, life: 70, c: cols[0] });
       if (level >= 3) rings.push({ x, y, r: 2, max: 30 + level * 12, c: cols[0] });
-      if (level >= 4) { shake = 2.5; flash = level >= 5 ? 0.6 : 0.3; }
+      if (level >= 3) shake = level >= 5 ? 4 : level >= 4 ? 3 : 2; // rare or better rattles the view
+      if (level >= 4) flash = level >= 5 ? 0.6 : 0.3;
       if (level >= 5) { rings.push({ x, y, r: 2, max: 110, c: '#ffffff' }); floaters.push({ x, y: 22, text: 'LEGENDARY!', life: 90, c: '#f8d878' }); }
     },
     get pos() { return pos; },

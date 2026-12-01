@@ -256,6 +256,9 @@
     if (reduced) return;
     [el, $('r-badge'), $('icon')].forEach((x) => { x.classList.remove('pop', 'shine'); void x.offsetWidth; x.classList.add('pop'); });
     if (tier === 'epic' || tier === 'legendary') $('r-badge').classList.add('shine');
+    // Rare or better: shake the whole screen, harder for better answers.
+    const quake = { rare: 'quake', epic: 'quake-2', legendary: 'quake-3' }[tier];
+    if (quake) { const c = document.querySelector('.cabinet'); c.classList.remove('quake', 'quake-2', 'quake-3'); void c.offsetWidth; c.classList.add(quake); }
   }
   // Breaking out on the far side: the view flips over, because China is upside down from here.
   function arriveInChina() {
