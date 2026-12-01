@@ -1,6 +1,6 @@
 /* DRILLION screens: title -> 7 x (prompt, result + drill) -> dive log.
    Points are drill power: every 100 points breaks through to the next zone,
-   and each prompt comes from the zone the drill has reached. */
+   and each prompt comes from the zone the drill has reached. Each prompt has 25 seconds of air. */
 (function () {
   'use strict';
   const D = window.DRILLION, E = D.engine, art = D.art, sfx = D.sfx;
@@ -18,6 +18,8 @@
   const EMOJI = { common: '🐚', uncommon: '⭐', rare: '🔵', epic: '💎', legendary: '👑', junk: '👢', timeout: '⌛' };
   const screens = ['title', 'prompt', 'result', 'end'];
   const m = (meters) => Math.round(meters).toLocaleString('en-US') + ' m';
+  const SHORT = { 'CORAL REEF': 'REEF', 'CHALLENGER DEEP': 'DEEP' };
+  const shortZone = (name) => SHORT[name] || name.replace(' ZONE', '');
 
   const state = { screen: 'title', turn: 0, prompts: [], results: [], total: 0, used: new Set(), drilling: false };
 
@@ -26,23 +28,19 @@
     state.screen = name;
     screens.forEach((s) => { $('screen-' + s).hidden = s !== name; });
   }
-  const pad = (n, w) => String(n).padStart(w, '0');
   function setTrack() {
     const t = $('track');
     t.innerHTML = '';
     const here = state.screen === 'title' ? -1 : E.zoneFor(state.total).index;
     E.ZONES.forEach((z, i) => {
       const dot = document.createElement('i');
-      if (i < here || (state.total >= E.MAX_PTS)) dot.className = 'done';
+      if (i < here || state.total >= E.MAX_PTS) dot.className = 'done';
       else if (i === here) dot.className = 'now';
       dot.title = z.name;
       t.appendChild(dot);
     });
   }
-  function setHud() {
-    $('hud-score').textContent = pad(state.total, 3);
-    $('hud-zone').textContent = state.screen === 'title' ? '-/7' : `${Math.min(state.turn + 1, TURNS)}/7`;
-  }
+  const setHud = () => { $('hud-score').textContent = String(state.total); };
   let lastDepth = -1;
   function onFrame(meters) {
     const d = Math.round(meters);
@@ -66,21 +64,10 @@
       prompts: state.prompts.map((p) => ({ z: p.zone.index, key: p.key })),
     };
   }
-  // How far the drill is through its current zone, for the gauge.
-  function gauge() {
-    const z = E.zoneFor(state.total);
-    const into = Math.min(E.PTS_PER_ZONE, state.total - z.minPts);
-    const left = E.PTS_PER_ZONE - into;
-    $('gauge-fill').style.width = (into / E.PTS_PER_ZONE * 100) + '%';
-    const nextZone = E.ZONES[z.index + 1];
-    $('gauge-text').innerHTML = '';
-    const b = document.createElement('b');
-    b.textContent = left + ' pts';
-    $('gauge-text').append('Drill ', b, nextZone ? ` more to break into ${nextZone.the}${nextZone.name}.` : ' more to hit the sea floor.');
-  }
+  const focus = (el) => { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } };
 
   // ---------- air timer ----------
-  // Each prompt gets TIME_LIMIT seconds once it is fully on screen. Retries don't reset it.
+  // Starts once the prompt is fully on screen. Retries don't reset it.
   let timer = null, deadline = 0, lastSec = 0;
   function stopTimer() { if (timer) clearInterval(timer); timer = null; }
   function drawTimer(left) {
@@ -109,7 +96,7 @@
   }
   function outOfAir() {
     if (state.screen !== 'prompt') return;
-    record(state.prompts[state.turn], $('answer').value, { status: 'timeout', points: 0, tier: E.tierFor(0) });
+    record(state.prompts[state.turn], '', { status: 'timeout', points: 0, tier: E.tierFor(0) });
   }
 
   // ---------- title ----------
@@ -122,18 +109,8 @@
       s.setAttribute('aria-hidden', 'true');
       logo.appendChild(s);
     });
-    const plan = $('plan');
-    plan.innerHTML = '';
-    E.ZONES.forEach((z) => {
-      const li = document.createElement('li');
-      li.innerHTML = '<span class="d"></span><span class="z"></span><span class="c"></span>';
-      li.children[0].textContent = z.minPts + ' pts';
-      li.children[1].textContent = z.name;
-      li.children[2].textContent = `${z.range} · ${z.theme}`;
-      plan.appendChild(li);
-    });
     const best = store.get('bestDepth', 0);
-    $('best').textContent = best ? `DEEPEST DIVE: ${m(best)}` : '';
+    $('best').textContent = best ? `Deepest dive: ${m(best)}` : '';
   }
 
   // ---------- dive ----------
@@ -145,24 +122,19 @@
   }
 
   function ask(fromSurface) {
-    const zone = E.zoneFor(state.total);
     let p = state.prompts[state.turn];
     if (!p) {
       const history = store.get('history', []);
-      p = E.promptFor(zone.index, history, state.prompts.map((x) => x.key));
+      p = E.promptFor(E.zoneFor(state.total).index, history, state.prompts.map((x) => x.key));
       state.prompts[state.turn] = p;
       store.set('history', history.concat(p.key).slice(-84));
     }
     show('prompt'); setTrack(); setHud();
-    $('z-eyebrow').textContent = `Prompt ${state.turn + 1} of ${TURNS} · ${m(E.depthFor(state.total))}`;
     $('z-name').textContent = p.zone.name;
-    $('z-blurb').textContent = p.zone.blurb;
-    $('theme').textContent = 'Category: ' + p.zone.theme;
-    $('sonar-count').textContent = `Sonar detects ${p.valid.length} possible answers`;
-    gauge();
+    $('z-count').textContent = `${state.turn + 1}/${TURNS}`;
     const input = $('answer');
     input.value = ''; input.disabled = true; $('drop').disabled = true; $('skip').disabled = true;
-    $('msg').textContent = ''; $('msg').className = 'msg';
+    $('msg').textContent = '';
     stopTimer(); drawTimer(TIME_LIMIT * 1000);
     $('prompt').textContent = fromSurface ? 'Descending…' : '';
     $('prompt').classList.remove('done');
@@ -171,7 +143,7 @@
       $('live').textContent = `${p.zone.name}. ${p.text}`;
       typewrite($('prompt'), p.text, () => {
         input.disabled = false; $('drop').disabled = false; $('skip').disabled = false;
-        try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
+        focus(input);
         startTimer();
       });
     };
@@ -182,16 +154,14 @@
     if (e) e.preventDefault();
     if (state.screen !== 'prompt' || $('answer').disabled) return;
     const p = state.prompts[state.turn];
-    const value = $('answer').value;
-    const r = E.judge(p, value, state.used);
+    const r = E.judge(p, $('answer').value, state.used);
     if (r.status === 'retry') {
       sfx.retry();
-      const msg = $('msg');
-      msg.textContent = r.message; msg.className = 'msg';
+      $('msg').textContent = r.message;
       const f = $('answer'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
       return;
     }
-    record(p, value, r);
+    record(p, $('answer').value, r);
   }
 
   function skip() {
@@ -202,10 +172,11 @@
   function record(p, input, r) {
     stopTimer();
     const before = state.total, after = Math.min(E.MAX_PTS, before + (r.points || 0));
+    const label = r.status === 'timeout' ? 'OUT OF AIR' : r.status === 'skip' ? 'SKIPPED' : r.tier.label;
     const res = {
       key: p.key, text: p.text, zone: p.zone.name, zoneIndex: p.zone.index, input: input.trim(), status: r.status,
-      name: r.entity ? r.entity.name : '', points: r.points || 0, tier: r.tier.id, tierLabel: r.status === 'timeout' ? 'OUT OF AIR' : r.tier.label,
-      share: r.share || 0, fuzzy: !!r.fuzzy, why: r.message || '',
+      name: r.entity ? r.entity.name : '', points: r.points || 0, tier: r.tier.id, tierLabel: label,
+      share: r.share || 0, why: r.message || '',
       before, after, depthBefore: E.depthFor(before), depthAfter: E.depthFor(after),
     };
     if (r.status === 'ok') state.used.add(r.entity.id);
@@ -217,67 +188,34 @@
   function showResult(i, fresh) {
     const p = state.prompts[i], res = state.results[i];
     show('result'); setTrack(); setHud();
-    $('r-zone').textContent = `${p.zone.name} · ${p.zone.theme}`;
-    $('r-prompt').textContent = p.text;
     art.drawIcon($('icon'), res.tier);
-    const you = $('r-you'), ans = $('r-answer'), pts = $('r-points'), badge = $('r-badge'), note = $('r-note');
+    const pts = $('r-points'), badge = $('r-badge'), note = $('r-note');
+    $('r-answer').textContent = res.status === 'ok' || res.status === 'wrong' ? res.name : '—';
     pts.className = 'points t-' + res.tier;
     badge.className = 'badge t-' + res.tier;
     badge.textContent = res.tierLabel;
-    note.className = 'share-note';
+    const stayed = 'The drill didn’t move.';
     if (res.status === 'ok') {
-      you.textContent = 'Your catch';
-      ans.textContent = res.name;
       const pct = res.share < 1 ? 'Fewer than 1%' : `About ${Math.round(res.share)}%`;
-      note.textContent = `${pct} of divers would think of this.` + (res.fuzzy && E.norm(res.input) !== E.norm(res.name) ? ` (Read “${res.input}” as ${res.name}.)` : '');
-    } else if (res.status === 'wrong') {
-      you.textContent = 'You hauled up an old boot';
-      ans.textContent = res.name;
-      note.textContent = res.why + ' No points.';
-      note.className = 'share-note why';
-    } else if (res.status === 'timeout') {
-      you.textContent = 'Out of air!';
-      ans.textContent = '—';
-      note.textContent = `The ${TIME_LIMIT} seconds ran out. No points.`;
-      note.className = 'share-note why';
+      note.textContent = `${pct} of divers would say this. Drilled ${m(res.depthAfter - res.depthBefore)}.`;
+      note.className = '';
     } else {
-      you.textContent = 'You skipped this one';
-      ans.textContent = '—';
-      note.textContent = 'An empty net. No points.';
-    }
-
-    // How far the points drilled.
-    const drill = $('r-drill');
-    drill.innerHTML = '';
-    if (res.points > 0) {
-      const b1 = document.createElement('b'); b1.textContent = m(res.depthAfter - res.depthBefore);
-      const b2 = document.createElement('b'); b2.textContent = m(res.depthAfter);
-      drill.append('Drilled ', b1, ' deeper. Now at ', b2, '.');
-    } else {
-      const b2 = document.createElement('b'); b2.textContent = m(res.depthAfter);
-      drill.append('The drill didn’t move. Still at ', b2, '.');
+      note.textContent = res.status === 'wrong' ? `${res.why} ${stayed}` : res.status === 'timeout' ? `The ${TIME_LIMIT} seconds ran out. ${stayed}` : stayed;
+      note.className = res.status === 'skip' ? 'muted' : 'why';
     }
     const zc = $('r-zonechange');
     const zBefore = E.zoneFor(res.before), zAfter = E.zoneFor(res.after);
-    if (res.after >= E.MAX_PTS && res.before < E.MAX_PTS) { zc.hidden = false; zc.textContent = 'You hit the sea floor! 10,935 m.'; } else if (zAfter !== zBefore) { zc.hidden = false; zc.textContent = `Breakthrough! You drilled into ${zAfter.the}${zAfter.name}.`; } else zc.hidden = true;
+    if (res.after >= E.MAX_PTS && res.before < E.MAX_PTS) { zc.hidden = false; zc.textContent = 'You hit the sea floor!'; } else if (zAfter !== zBefore) { zc.hidden = false; zc.textContent = `Breakthrough! Now in ${zAfter.the}${zAfter.name}.`; } else zc.hidden = true;
 
-    const skipEntity = p.valid.find((e) => e.name === res.name) || null;
-    const rv = E.reveal(p, res.status === 'ok' ? skipEntity : null);
-    const fill = (ul, items) => {
-      ul.innerHTML = '';
-      items.forEach((it) => {
-        const li = document.createElement('li');
-        li.innerHTML = '<span></span><span></span>';
-        li.children[0].textContent = it.name; li.children[1].textContent = it.points + ' pts';
-        ul.appendChild(li);
-      });
-    };
-    fill($('r-common'), rv.common);
-    fill($('r-rare'), rv.rare);
-    $('live').textContent = (res.status === 'ok' ? `${res.name}: ${res.points} points, ${res.tierLabel}.` : res.status === 'wrong' ? `${res.name}: wrong. ${res.why}` : res.status === 'timeout' ? 'Out of air. No points.' : 'Skipped.') + ` Depth ${m(res.depthAfter)}.`;
+    const mine = p.valid.find((e) => e.name === res.name) || null;
+    const rv = E.reveal(p, res.status === 'ok' ? mine : null);
+    const best = rv.rare[0] || rv.common[0];
+    $('r-rare').textContent = best ? `Rarest answer: ${best.name} (${best.points} pts)` : '';
+    $('live').textContent = `${res.name || res.tierLabel}: ${res.points} points. ${note.textContent}`;
 
     const nextBtn = $('next');
-    const label = i === TURNS - 1 ? 'SEE YOUR DIVE ▼' : 'NEXT PROMPT ▼';
+    const label = i === TURNS - 1 ? 'SEE YOUR DIVE ▼' : 'NEXT ▼';
+    const ready = () => { state.drilling = false; nextBtn.disabled = false; nextBtn.textContent = label; focus(nextBtn); };
     if (fresh) {
       if (res.status === 'ok') sfx.good(TIER_LEVEL[res.tier] || 1); else sfx.bad();
       tally(pts, res.points);
@@ -285,18 +223,13 @@
         state.drilling = true;
         nextBtn.disabled = true; nextBtn.textContent = 'DRILLING…';
         setTimeout(() => sfx.dive(), 250);
-        art.moveTo(res.after / E.PTS_PER_ZONE, 500 + res.points * 16, () => {
-          state.drilling = false; nextBtn.disabled = false; nextBtn.textContent = label;
-          if (!zc.hidden) sfx.good(5);
-          try { nextBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-        });
-      } else { nextBtn.disabled = false; nextBtn.textContent = label; }
+        art.moveTo(res.after / E.PTS_PER_ZONE, 500 + res.points * 16, () => { if (!zc.hidden) sfx.good(5); ready(); });
+      } else ready();
     } else {
       pts.textContent = '+' + res.points;
       art.jump(res.after / E.PTS_PER_ZONE);
-      nextBtn.disabled = false; nextBtn.textContent = label;
+      ready();
     }
-    if (!state.drilling) { try { nextBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
   }
 
   function tally(el, target) {
@@ -320,35 +253,31 @@
   // ---------- end ----------
   function finish(fresh) {
     state.turn = TURNS;
-    show('end'); setTrack();
-    $('hud-zone').textContent = '7/7';
-    $('hud-score').textContent = pad(state.total, 3);
+    show('end'); setTrack(); setHud();
     art.jump(state.total / E.PTS_PER_ZONE);
-    const floor = state.total >= E.PTS_PER_ZONE * (E.ZONES.length - 1); // reached Challenger Deep
-    art.openChest(floor);
+    art.openChest(state.total >= E.PTS_PER_ZONE * (E.ZONES.length - 1)); // reached Challenger Deep
     if (fresh) sfx.fanfare();
-    const depth = E.depthFor(state.total), zone = E.zoneFor(state.total);
+    const depth = E.depthFor(state.total);
+    const where = state.total >= E.MAX_PTS ? 'THE SEA FLOOR' : E.zoneFor(state.total).name;
     $('e-total').textContent = m(depth);
-    $('e-zone').textContent = state.total >= E.MAX_PTS ? 'THE SEA FLOOR' : zone.name;
-    $('e-rank').textContent = 'RANK: ' + E.rankFor(state.total);
-    $('e-points').textContent = state.total >= E.MAX_PTS ? `${state.total} points. A perfect dive!` : `${state.total} points. ${E.MAX_PTS - state.total} more would have reached the sea floor.`;
+    $('e-rank').textContent = `${where} · ${E.rankFor(state.total)}`;
     const best = store.get('bestDepth', 0);
     if (fresh && depth > best) store.set('bestDepth', Math.round(depth));
-    $('e-best').textContent = depth > best ? (best ? `New deepest dive! Old record: ${m(best)}.` : 'Your first logged dive.') : `Deepest dive: ${m(best)}.`;
-    const tbody = $('e-log');
-    tbody.innerHTML = '';
+    $('e-best').textContent = `${state.total} pts · ` + (depth > best ? 'New deepest dive!' : `Deepest: ${m(best)}`);
+    const log = $('e-log');
+    log.innerHTML = '';
     state.results.forEach((r) => {
-      const tr = document.createElement('tr');
-      tr.innerHTML = '<td><span></span><br><span class="muted"></span></td><td></td><td class="pts"><span class="dot"></span><span></span></td>';
-      tr.children[0].children[0].textContent = r.zone;
-      tr.children[0].children[2].textContent = r.text;
-      tr.children[1].textContent = r.status === 'ok' ? r.name : r.status === 'wrong' ? `${r.name} (boot)` : r.status === 'timeout' ? '— (out of air)' : '—';
-      tr.children[2].classList.add('t-' + r.tier);
-      tr.children[2].children[1].textContent = r.points;
-      tbody.appendChild(tr);
+      const li = document.createElement('li');
+      li.className = 't-' + r.tier;
+      li.innerHTML = '<span class="dot"></span><span class="z"></span><span class="a"></span><b></b>';
+      li.children[1].textContent = shortZone(r.zone);
+      li.children[2].textContent = r.status === 'ok' ? r.name : r.status === 'wrong' ? `${r.name} ✗` : r.status === 'timeout' ? 'out of air' : '—';
+      li.children[3].textContent = r.points;
+      li.title = r.text;
+      log.appendChild(li);
     });
     $('e-msg').textContent = '';
-    try { $('again').focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    focus($('again'));
   }
 
   function shareText() {
@@ -361,21 +290,25 @@
     const text = shareText();
     const msg = $('e-msg');
     const fallback = () => {
-      msg.textContent = '';
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.readOnly = true; ta.rows = 9; ta.style.width = '100%'; ta.style.font = 'inherit';
-      ta.setAttribute('aria-label', 'Dive results to copy');
-      msg.appendChild(ta); ta.focus(); ta.select();
+      msg.textContent = 'Copy the text below:';
+      let ta = $('share-text');
+      if (!ta) {
+        ta = document.createElement('textarea');
+        ta.id = 'share-text'; ta.readOnly = true; ta.rows = 9; ta.style.width = '100%'; ta.style.font = 'inherit';
+        ta.setAttribute('aria-label', 'Dive results to copy');
+        $('screen-end').appendChild(ta);
+      }
+      ta.value = text; focus(ta); ta.select();
     };
     try {
-      navigator.clipboard.writeText(text).then(() => { msg.textContent = 'Copied! Paste it anywhere.'; }, fallback);
+      navigator.clipboard.writeText(text).then(() => { msg.textContent = 'Copied!'; }, fallback);
     } catch (e) { fallback(); }
   }
 
   // ---------- boot ----------
   function bind() {
     $('start').addEventListener('click', startDive);
-    $('again').addEventListener('click', startDive);
+    $('again').addEventListener('click', () => { const ta = $('share-text'); if (ta) ta.remove(); startDive(); });
     $('form').addEventListener('submit', submit);
     $('skip').addEventListener('click', skip);
     $('next').addEventListener('click', next);
