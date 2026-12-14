@@ -778,25 +778,25 @@ export function bastardSword(): WeaponGeo {
     grip: xf(new THREE.CylinderGeometry(0.016, 0.019, 0.26, 10), 0, -0.03, 0),
   };
 }
-/** Great axe: a broad bearded blade with a back spike on a long haft. */
-export function greatAxe(): { steel: THREE.BufferGeometry; wood: THREE.BufferGeometry; brass: THREE.BufferGeometry } {
+/** Great axe: a broad bearded blade with a back spike on a long haft; `ext` lengthens the haft below the head. */
+export function greatAxe(ext = 0): { steel: THREE.BufferGeometry; wood: THREE.BufferGeometry; brass: THREE.BufferGeometry } {
   const blade = new THREE.Shape();
   blade.moveTo(0, -0.06); blade.lineTo(0.08, -0.08); blade.quadraticCurveTo(0.2, -0.2, 0.27, -0.18);
   blade.quadraticCurveTo(0.33, 0.04, 0.26, 0.24); blade.quadraticCurveTo(0.17, 0.14, 0.08, 0.13); blade.lineTo(0, 0.12); blade.lineTo(0, -0.06);
   const bg = new THREE.ExtrudeGeometry(blade, { depth: 0.01, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, curveSegments: 8 });
   bg.translate(0, 0, -0.005);
   bg.rotateY(-Math.PI / 2);
-  bg.translate(0, 1.3, 0);
+  bg.translate(0, 1.3 + ext, 0);
   return {
-    wood: xf(new THREE.CylinderGeometry(0.019, 0.022, 1.95, 10), 0, 0.56, 0),
+    wood: xf(new THREE.CylinderGeometry(0.019, 0.022, 1.95 + ext, 10), 0, 0.56 + ext / 2, 0),
     steel: merge([
       bg,
-      xf(new THREE.ConeGeometry(0.02, 0.16, 4), 0, 1.31, -0.1, -Math.PI / 2, 0, 0),
-      xf(new THREE.ConeGeometry(0.02, 0.2, 4), 0, 1.52, 0),
+      xf(new THREE.ConeGeometry(0.02, 0.16, 4), 0, 1.31 + ext, -0.1, -Math.PI / 2, 0, 0),
+      xf(new THREE.ConeGeometry(0.02, 0.2, 4), 0, 1.52 + ext, 0),
     ]),
     brass: merge([
-      xf(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), 0, 1.3, 0),
-      xf(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 10), 0, 0.9, 0),
+      xf(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), 0, 1.3 + ext, 0),
+      xf(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 10), 0, 0.9 + ext, 0),
       xf(new THREE.CylinderGeometry(0.024, 0.02, 0.06, 8), 0, -0.4, 0),
     ]),
   };

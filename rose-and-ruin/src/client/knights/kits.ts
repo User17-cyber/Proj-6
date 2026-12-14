@@ -147,9 +147,9 @@ const W: Record<string, PieceDef[]> = {
     { key: 'scabbardLong', geo: () => A.xf(new THREE.CylinderGeometry(0.024, 0.017, 1.0, 8), 0.2, -0.46, 0.08, 0.28, 0, 0.12), mat: 'leatherDark', mount: B.pelvis, detail: true },
   ],
   greataxe: [
-    { key: 'gaxWood', geo: () => A.greatAxe().wood, mat: 'wood', mount: 'weapon' },
-    { key: 'gaxSteel', geo: () => A.greatAxe().steel, mat: 'steelBright', mount: 'weapon' },
-    { key: 'gaxBrass', geo: () => A.greatAxe().brass, mat: 'brass', mount: 'weapon' },
+    { key: 'gaxWoodL', geo: () => A.greatAxe(0.18).wood, mat: 'wood', mount: 'weapon' },
+    { key: 'gaxSteelL', geo: () => A.greatAxe(0.18).steel, mat: 'steelBright', mount: 'weapon' },
+    { key: 'gaxBrass', geo: () => A.greatAxe(0.18).brass, mat: 'brass', mount: 'weapon' },
   ],
   waraxe: [
     { key: 'waxWood', geo: () => A.warAxe().wood!, mat: 'wood', mount: 'weapon' },
