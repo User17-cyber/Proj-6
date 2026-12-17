@@ -495,8 +495,15 @@ export class Match {
         const ma = a.def.mass * (a.act === Act.Ability ? 3 : 1), mb = b.def.mass * (b.act === Act.Ability ? 3 : 1);
         const wa = mb / (ma + mb), wb = ma / (ma + mb);
         const nx = d2 > 1e-6 ? dx / d : 1, nz = d2 > 1e-6 ? dz / d : 0;
-        a.x -= nx * push * 2 * wa; a.z -= nz * push * 2 * wa;
-        b.x += nx * push * 2 * wb; b.z += nz * push * 2 * wb;
+        // ease most of the overlap out each tick (the rest next tick) rather than snapping apart,
+        // and take out the speed with which they close so they lean on each other, not judder
+        a.x -= nx * push * 1.6 * wa; a.z -= nz * push * 1.6 * wa;
+        b.x += nx * push * 1.6 * wb; b.z += nz * push * 1.6 * wb;
+        const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+        if (vn < 0) {
+          if (!a.ovActive) { a.vx += nx * vn * wa; a.vz += nz * vn * wa; }
+          if (!b.ovActive) { b.vx -= nx * vn * wb; b.vz -= nz * vn * wb; }
+        }
       });
     }
     // re-resolve against the static world after crowd pushing

@@ -163,6 +163,12 @@ for (int i = 0; i < 5; i++) { bw[i] = max(bw[i] - mx * 0.55, 0.0); sum += bw[i];
 for (int i = 0; i < 5; i++) bw[i] /= max(sum, 1e-4);
 vec3 gcol = aG.rgb * uGrassTint * mix(vec3(0.82, 1.0, 0.78), vec3(1.25, 1.05, 0.7), smoothstep(0.25, 0.85, mac)) * (0.75 + 0.4 * mac2);
 gcol = mix(gcol, gcol * vec3(0.7, 0.78, 0.6), smoothstep(0.62, 0.78, vnoiseP(tw.xz * 0.35, vec2(1e4))) * 0.6);
+// field-scale variety (hundreds of metres): sun-bleached, thin-soiled rises and lush dark hollows,
+// so the battlefield reads as a landscape rather than a lawn from the walls and the camera
+float big = vnoiseP(tw.xz * 0.0045 + 5.0, vec2(1e4)) * 0.7 + vnoiseP(tw.xz * 0.011 + 9.0, vec2(1e4)) * 0.3;
+gcol *= mix(vec3(0.84, 0.93, 0.86), vec3(1.12, 1.03, 0.8), smoothstep(0.32, 0.72, big));
+// trampled, browned turf where the ground is worn toward paths
+gcol = mix(gcol, gcol * vec3(1.08, 0.92, 0.72), clamp(wDirt * 1.6, 0.0, 1.0) * 0.45);
 vec4 alb = vec4(gcol, aG.a) * bw[0] + aD * bw[1] + aC * bw[2] + aS * bw[3] + aR * bw[4];
 vec4 nrm = nG * bw[0] + nD * bw[1] + nC * bw[2] + nS * bw[3] + nR * bw[4];
 rrTN = nrm.xyz * 2.0 - 1.0;

@@ -177,6 +177,12 @@ export class GameView {
           if (e.a >= 0) this.view(e.a).blood = Math.min(1, this.view(e.a).blood + 0.05);
           const plate = CLASSES[v.cls].armor[0] >= 0.3;
           if (e.kind === 4) break; // bleeding: no impact sound
+          // steel on plate throws a few sparks (cuts and hammer blows; a point slips into the gaps)
+          if (plate && e.dtype !== 2 && e.kind !== 1 && e.kind !== 5) {
+            const l2 = Math.hypot(e.dx, e.dz) || 1;
+            this.particles.glance(e.x, e.y, e.z, -e.dz / l2 * 0.5 + e.dx / l2 * 0.3, e.dx / l2 * 0.5 + e.dz / l2 * 0.3, e.heavy);
+          }
+          if (e.killed && e.heavy) this.particles.fallDust(v.x + e.dx * 0.8, this.ground2(v.x + e.dx * 0.8, v.z + e.dz * 0.8), v.z + e.dz * 0.8, true);
           if (e.dtype === 1 && plate) A.play('plate', { pos: e, vol: 0.9 });
           else { A.play('flesh', { pos: e, vol: 0.85 }); if (plate) A.play('plate', { pos: e, vol: 0.35, rate: 1.2 }); }
           if (!e.killed && Math.random() < 0.45) A.play('pain', { pos: e, bus: 'voice', vol: 0.55, rate: v.cls === 'longbowman' ? 1.08 : 1 });

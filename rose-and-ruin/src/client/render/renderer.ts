@@ -28,7 +28,7 @@ export interface GfxSettings {
 
 const GRADE_FRAG = /* glsl */ `
 uniform float exposure; uniform vec3 wb; uniform float contrast; uniform float saturation; uniform float vignette;
-uniform float vibrance; uniform float grain; uniform float gtime; uniform float hurt; uniform float desat; uniform vec3 shadowTint; uniform vec3 highTint; uniform float flash;
+uniform float vibrance; uniform float grain; uniform float gtime; uniform float hurt; uniform float desat; uniform vec3 shadowTint; uniform vec3 highTint; uniform float flash; uniform float turf;
 const mat3 LIN709_TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956);
 const mat3 LIN2020_TO_709 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
 vec3 agxContrast(vec3 x) {
@@ -61,7 +61,12 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   // vibrance: lift the dull colours (turf, cloth, sky) more than those already strong
   float chroma = max(g.r, max(g.g, g.b)) - min(g.r, min(g.g, g.b));
   g = max(mix(vec3(l), g, 1.0 + vibrance * (1.0 - desat) * (1.0 - clamp(chroma * 1.6, 0.0, 1.0))), 0.0);
-  g = (g - 0.5) * contrast + 0.5;
+  // English turf in summer is olive, not emerald: pull the yellow-greens that vibrance pushes
+  // furthest back toward a sun-dried meadow, leaving cloth, stone, steel and sky untouched
+  float gr = clamp((g.g - max(g.r, g.b)) * 5.0, 0.0, 1.0) * smoothstep(0.02, 0.12, g.g - g.b);
+  g = mix(g, mix(vec3(l), g, 0.8) * vec3(1.04, 0.985, 0.9), gr * turf);
+  // contrast pivots low, deepening the shadows under helms and in gateways without crushing them
+  g = (g - 0.42) * contrast + 0.42;
   g *= mix(shadowTint, highTint, smoothstep(0.05, 0.85, l));
   vec2 d = uv - 0.5;
   float r = length(d * vec2(1.3, 1.0));
@@ -98,9 +103,10 @@ export class GradeEffect extends Effect {
         ['gtime', new THREE.Uniform(0)],
         ['hurt', new THREE.Uniform(0)],
         ['desat', new THREE.Uniform(0)],
-        ['shadowTint', new THREE.Uniform(new THREE.Vector3(0.94, 0.97, 1.0))],
-        ['highTint', new THREE.Uniform(new THREE.Vector3(1.04, 1.0, 0.9))],
+        ['shadowTint', new THREE.Uniform(new THREE.Vector3(0.92, 0.965, 1.02))],
+        ['highTint', new THREE.Uniform(new THREE.Vector3(1.05, 1.0, 0.9))],
         ['flash', new THREE.Uniform(0)],
+        ['turf', new THREE.Uniform(0.75)],
       ]),
     });
   }

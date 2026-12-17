@@ -199,8 +199,13 @@ function contact(m: Match, k: Knight, v: Knight, a: AttackDef, zone: HitZone, px
     } else if (parry) {
       k.act = Act.Parried; k.actT = 0; k.actDur = 0.8; k.heavy = false; k.charge = 0;
       v.riposteT = 0.7;
+      recoil(k, v, 1.4);
     } else {
       k.act = Act.Deflect; k.actT = 0; k.actDur = 0.32; k.heavy = false; k.charge = 0;
+      recoil(k, v, 0.7);
+      // the guard holds, but the weight of the blow still rocks him back a little
+      const gl = Math.hypot(sdx, sdz) || 1;
+      v.pushX += (sdx / gl) * (chargeF > 0 ? 0.9 : 0.45); v.pushZ += (sdz / gl) * (chargeF > 0 ? 0.9 : 0.45);
     }
     // Counterstroke: the turned blow is answered on the instant
     if (!broke && shield && v.counterT > 0) { v.counterT = 0; stun(m, k, 1.0); }
@@ -224,7 +229,10 @@ function contact(m: Match, k: Knight, v: Knight, a: AttackDef, zone: HitZone, px
     if (mord) stun(m, v, 1.0);
     // Ring the Helm: the hammer face rings him senseless
     if (k.ringT > 0) { k.ringT = 0; stun(m, v, 1.5); v.slowT = Math.max(v.slowT, 3); m.emit({ t: 'stun', k: v.id }); }
-    v.pushX += (sdx / l) * 1.2; v.pushZ += (sdz / l) * 1.2;
+    // a full-weight blow drives him back further; the blade biting checks the striker's own step
+    const kb = 1.2 + 0.6 * chargeF;
+    v.pushX += (sdx / l) * kb; v.pushZ += (sdz / l) * kb;
+    k.vx *= 0.6; k.vz *= 0.6;
   }
   if (k.hitList.length >= a.maxTargets) {
     k.act = Act.Recover; k.actT = 0; k.actDur = a.recover * attackSpeed(k) * 1.1;
@@ -237,6 +245,13 @@ export function applyBleed(v: Knight, by: Knight) {
   v.bleedBy = by.id;
 }
 
+/** a turned blow throws the striker's weapon back at him: his step is checked and he gives ground */
+function recoil(k: Knight, v: Knight, f: number) {
+  const dx = k.x - v.x, dz = k.z - v.z, l = Math.hypot(dx, dz) || 1;
+  k.vx *= 0.4; k.vz *= 0.4;
+  k.pushX += (dx / l) * f; k.pushZ += (dz / l) * f;
+}
+
 export function stun(m: Match, v: Knight, t: number) {
   if (!v.alive || v.bulwarkT > 0 || v.juggerT > 0 || v.knockT > 0) return;
   v.act = Act.Stun; v.actT = 0; v.actDur = t; v.stunT = t; v.draw = 0; v.heavy = false;
@@ -246,7 +261,10 @@ export function stun(m: Match, v: Knight, t: number) {
 export function knockdown(m: Match, v: Knight, by: Knight, t: number) {
   if (!v.alive || v.bulwarkT > 0 || v.juggerT > 0 || v.holdT > 0 || v.def.immovable) return;
   v.act = Act.Knockdown; v.actT = 0; v.actDur = t; v.knockT = t; v.draw = 0; v.heavy = false;
-  v.vx *= 0.2; v.vz *= 0.2;
+  // he goes down with the blow: his own way is checked and he is thrown on away from it
+  v.vx *= 0.35; v.vz *= 0.35;
+  const dx = v.x - by.x, dz = v.z - by.z, l = Math.hypot(dx, dz);
+  if (l > 0.01 && by !== v) { v.pushX += (dx / l) * 1.6; v.pushZ += (dz / l) * 1.6; }
   m.emit({ t: 'knockdown', k: v.id, by: by.id });
 }
 

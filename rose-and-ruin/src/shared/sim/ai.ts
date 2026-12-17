@@ -71,6 +71,17 @@ export class BotBrain {
   /** time left falling back toward comrades (Champion and above) */
   regroupT = 0;
   regroupCd = 0;
+  /** smoothed move intent: each man eases onto a new heading at his own rate */
+  mvX = 0; mvZ = 0;
+  steerTau = 0.16;
+  /** his own marching pace, lane and sway, so a squad does not move as one machine */
+  pace = 1;
+  lane = 0;
+  swayW = 1; swayP = 0;
+  /** a moment's hesitation before he steps off, after the muster or a respawn */
+  wakeT = 0;
+  sprintT = 0;
+  sprinting = false;
 
   /** `tactics` overrides the level's tactical sense (for tests); the level sets the rest */
   constructor(readonly k: Knight, difficulty: Difficulty, seed: number, tactics?: number) {
@@ -84,6 +95,12 @@ export class BotBrain {
     };
     this.aggression = this.rng.range(0.3, 1);
     this.strafe = this.rng.sign();
+    this.steerTau = this.rng.range(0.1, 0.24) * (1 - 0.1 * this.skill.tactics);
+    this.pace = this.rng.range(0.86, 1);
+    this.lane = this.rng.range(-1, 1);
+    this.swayW = this.rng.range(0.35, 0.8);
+    this.swayP = this.rng.range(0, Math.PI * 2);
+    this.wakeT = this.rng.range(0, 0.7);
   }
 
   reset() {
@@ -95,6 +112,8 @@ export class BotBrain {
     this.retreatT = 0;
     this.regroupT = 0;
     this.yaw = this.k.yaw;
+    this.mvX = this.mvZ = 0;
+    this.wakeT = this.rng.range(0.1, 0.6);
   }
 }
 
@@ -134,6 +153,7 @@ export function updateBot(m: Match, k: Knight, b: BotBrain) {
     return;
   }
   const dt = 1 / 60;
+  if (b.wakeT > 0) { b.wakeT -= dt; inp.buttons = 0; inp.mx = inp.mz = 0; inp.yaw = b.yaw; return; }
   b.retargetT -= dt; b.thinkT -= dt; b.pathT -= dt; b.strafeT -= dt; b.goalT -= dt; b.retreatT -= dt; b.regroupT -= dt; b.regroupCd -= dt;
   if (b.retargetT <= 0) { pickTarget(m, k, b); b.retargetT = 0.45 + b.rng.range(0, 0.35); }
   let t = b.target >= 0 ? m.knights[b.target] : null;
@@ -143,6 +163,10 @@ export function updateBot(m: Match, k: Knight, b: BotBrain) {
   let wantX = 0, wantZ = 0; // desired world move direction (unnormalised)
   let faceYaw = b.yaw;
   let sprint = false;
+  /** marching, not fighting: his own pace and sway apply */
+  let marching = false;
+  /** close enough to trade blows: he steers sharper */
+  let close = false;
 
   // ------------------------------------------------------------ movement intent
   if (t) {
@@ -161,8 +185,10 @@ export function updateBot(m: Match, k: Knight, b: BotBrain) {
         if (followPath(m, k, b, t.x, t.z)) { wantX = _dir.x; wantZ = _dir.z; }
         faceYaw = dist < 9 ? toT : Math.atan2(-wantX, -wantZ);
         sprint = dist > 11 && k.stamina > 35;
+        marching = dist > 11;
       } else {
         faceYaw = toT;
+        close = true;
         if (b.strafeT <= 0) { b.strafeT = b.rng.range(0.8, 2.4); if (b.rng.chance(0.45)) b.strafe = -b.strafe; }
         const nx = dx / (dist || 1), nz = dz / (dist || 1);
         let radial = (dist - ideal) * 1.4;
@@ -232,6 +258,7 @@ export function updateBot(m: Match, k: Knight, b: BotBrain) {
       const field = m.nav.field(gx, gz);
       const dg = Math.hypot(gx - k.x, gz - k.z);
       b.goalDist = m.settings.mode === 'battle' ? dg : 0;
+      marching = dg > 10;
       if (dg > 10 && field && m.nav.flowDir(field, k.x, k.z, _dir)) { wantX = _dir.x; wantZ = _dir.z; }
       else if (dg > 10) { wantX = gx - k.x; wantZ = gz - k.z; }
       else {
@@ -270,11 +297,33 @@ export function updateBot(m: Match, k: Knight, b: BotBrain) {
     b.unstickX = Math.cos(a); b.unstickZ = Math.sin(a);
     b.path.length = 0; b.pathT = 0;
   }
-  if (b.unstickT > 0) { b.unstickT -= dt; wantX = b.unstickX; wantZ = b.unstickZ; }
+  if (b.unstickT > 0) { b.unstickT -= dt; wantX = b.unstickX; wantZ = b.unstickZ; marching = false; }
+
+  // a marching man keeps his own pace and drifts a little in his lane
+  if (marching) {
+    const wl0 = Math.hypot(wantX, wantZ);
+    if (wl0 > 0.05) {
+      const sway = Math.sin(m.time * b.swayW + b.swayP) * 0.14 + b.lane * 0.08;
+      const px = -wantZ / wl0, pz = wantX / wl0;
+      const s = Math.min(1, wl0) * (sprint ? 1 : b.pace);
+      wantX = (wantX / wl0 + px * sway) * s; wantZ = (wantZ / wl0 + pz * sway) * s;
+    }
+  }
+  // ease onto the new heading rather than snapping to it every tick
+  const tau = close ? b.steerTau * 0.55 : b.steerTau;
+  const ease = 1 - Math.exp(-dt / tau);
+  b.mvX += (wantX - b.mvX) * ease; b.mvZ += (wantZ - b.mvZ) * ease;
+  wantX = b.mvX; wantZ = b.mvZ;
+  // a sprint, once begun or given up, is held for a moment
+  b.sprintT += dt;
+  if (sprint !== b.sprinting && b.sprintT > 0.4) { b.sprinting = sprint; b.sprintT = 0; }
+  sprint = b.sprinting && k.stamina > 8;
 
   // ------------------------------------------------------------ facing
-  const turn = b.skill.turn * dt;
-  b.yaw = wrapAngle(b.yaw + clamp(angleDiff(b.yaw, faceYaw), -turn, turn));
+  // he swings round quickly and settles onto the new facing rather than stopping dead on it
+  const dy = angleDiff(b.yaw, faceYaw);
+  const turn = b.skill.turn * dt * Math.min(1, 0.35 + Math.abs(dy) * 2.2);
+  b.yaw = wrapAngle(b.yaw + clamp(dy, -turn, turn));
   inp.yaw = b.yaw;
 
   // ------------------------------------------------------------ combat decisions

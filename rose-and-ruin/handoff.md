@@ -22,7 +22,17 @@ Standing rules for whoever picks this up:
 
 ## 2. The current state
 
-Everything requested so far is built, tested, committed and pushed. The last two requests were:
+Everything requested so far is built, tested, committed and pushed. The online artifact (version 53) runs this build. The two most recent updates were:
+
+- **Graphics upgrade:** cloud shadows on direct sunlight, a Mie glow around the sun, rim light on knights, a hue-selective turf grade, large-scale grass variation, sparks off plate and dust when heavy knights fall. Armour shells with top-down profiles now face outward.
+- **UI, bots and physics:**
+  - Simpler title (one primary "Take the Field") and a two-column battle setup with rarer rules under "More rules".
+  - Spectator knight cycling (←/→, Q/E) is removed; the Follow camera picks a knight in the thick of the fighting by itself.
+  - Bots ease onto new headings, march at their own pace and sway, step off at staggered moments and hold a sprint decision briefly. All of it is seeded, so the sim stays deterministic.
+  - Mass-based inertia, vector steering, mass-scaled knockback, softer crowd separation that cancels closing speed, attacker recoil on blocks and parries, and knockdowns that carry the blow.
+  - Duel rates on `tools/duels.ts`, old → new: Champion 66% → 63%, Goliath 36% → 34%, Champion vs Goliath 38–20 → 38–26. A 100 v 100 sim tick averages 1.00 ms (was 1.06).
+
+Before that:
 
 1. **Lengthen the Champion's axe so he beats the Goliath.** Done.
    - Great axe reach: `hitStart` 1.0 → 1.18, `hitEnd` 1.52 → 1.7. The model's haft is 0.18 m longer to match.
@@ -123,6 +133,9 @@ The most recent first. `git log` holds the full history (72+ commits).
 - **Earlier work** (see `git log`): every class and ability animation, single combat with rounds and arenas, rendered map previews, save codes, gore and slow-motion kills, smarter tiered bots, 20 castles, renown and unlocks, and the Proj-17 Mac copy.
 
 ## 5. Failed attempts
+
+- **A "hold the measure" dead zone in bot circling** (no radial movement within 0.18 m of ideal range) wrecked balance: Champion vs Goliath fell to 13–40, because the Champion drifted into Goliath's reach. Removed; steering smoothing handles the jitter instead.
+- **Cloud shadow winding:** an edit meant for `shell()` also matched the heater and pavise shields; reverted those two lines.
 
 - **Balancing the Goliath with damage alone did not work.** Cutting his damage a long way only brought him from 89% to 38%, and he still beat the Champion. His reach (about 2.7 m effective against about 1.7 m) decided the fight, not his damage.
 - **Great-axe reach has a cliff.** At `hitEnd` 1.66 the Champion still loses to the Goliath (28–32). At 1.72 he crushes everyone (91% overall, 40–4 against the Goliath). Values around 1.8–2.0 are also too strong. **1.7 is the sweet spot** (38–20).

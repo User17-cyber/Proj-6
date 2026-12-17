@@ -52,6 +52,10 @@ void main() {
   col = mix(col, uGround, smoothstep(0.0, -0.06, d.y));
   float sd = dot(d, uSunDir);
   col += uSunColor * (smoothstep(0.99985, 0.99997, sd) * 60.0 + pow(max(sd, 0.0), 900.0) * 3.0) * uSunDisc;
+  // forward scattering about the sun: a broad warm aureole, stronger in the hazy air near the horizon
+  float lum = dot(uFog, vec3(0.2126, 0.7152, 0.0722));
+  float mie = pow(max(sd, 0.0), 10.0) * 0.32 + pow(max(sd, 0.0), 90.0) * 0.9;
+  col += uSunColor * lum * mie * (0.6 + 0.8 * exp(-max(d.y, 0.0) * 6.0)) * uSunDisc;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -219,6 +223,9 @@ export async function buildSky(renderer: THREE.WebGLRenderer, atm: Atmosphere): 
   G.uFogDensity.value = atm.fogDensity;
   G.uFogFalloff.value = 1 / Math.max(5, atm.fogHeight);
   G.uSunDir.value.copy(sunDir);
+  // broken cloud drifting over the field: clear middays break up most, an overcast sky little
+  const cloud: Record<string, number> = { noon: 0.5, golden: 0.42, dawn: 0.32, sunset: 0.3, overcast: 0.18 };
+  G.uCloud.value.x = (cloud[atm.sky] ?? 0.35) * (atm.rain ? 0.6 : 1);
   envTex.dispose();
 
   return {

@@ -28,7 +28,7 @@ import { clamp, lerp } from '../shared/math';
 import { Perf } from './perf';
 
 type Mode = 'boot' | 'menu' | 'loading' | 'battle';
-type SpecCam = 'director' | 'follow' | 'free';
+export type SpecCam = 'director' | 'follow' | 'free';
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -57,7 +57,8 @@ export class App implements HudHost, MenuHost {
   private lastMatch: MatchSettings | null = null;
   private loadout: { cls: ClassId; team: Team | -1 };
   private specCam: SpecCam = 'director';
-  private watchId = -1;
+  /** the knight the follow camera rides behind (chosen by the camera, not the viewer) */
+  private followId = -1;
   private killerId = -1;
   private deathAt = -1;
   private hitStop = 0;
@@ -223,7 +224,7 @@ export class App implements HudHost, MenuHost {
     this.hud.setSpent(this.usedCls, s.settings.mode === 'battle');
     this.killerId = -1;
     this.deathAt = -1;
-    this.watchId = -1;
+    this.followId = -1;
     this.hitStop = 0;
     this.slowT = 0;
     this.baseScale = 1;
@@ -660,10 +661,8 @@ export class App implements HudHost, MenuHost {
   private spectatorKeys(s: SessionView) {
     const I = this.input;
     if (I.consumeKey('Digit1')) this.specCam = 'director';
-    if (I.consumeKey('Digit2')) { this.specCam = 'follow'; if (this.watchId < 0) this.cycleWatch(s, 1); this.syncLook(); }
+    if (I.consumeKey('Digit2')) { this.specCam = 'follow'; if (this.followId < 0) this.autoFollow(s); this.syncLook(); }
     if (I.consumeKey('Digit3')) { this.specCam = 'free'; this.rig.pos.copy(this.r.camera.position); this.syncLook(); }
-    if (I.consumeKey('ArrowRight') || I.consumeKey('KeyE')) { this.cycleWatch(s, 1); if (this.specCam === 'director') this.specCam = 'follow'; }
-    if (I.consumeKey('ArrowLeft') || I.consumeKey('KeyQ')) { this.cycleWatch(s, -1); if (this.specCam === 'director') this.specCam = 'follow'; }
     if (!s.online) {
       const scales = [0.25, 0.5, 1, 2];
       let i = scales.indexOf(this.baseScale);
@@ -680,12 +679,14 @@ export class App implements HudHost, MenuHost {
     this.input.pitch = Math.asin(clamp(d.y, -1, 1));
   }
 
-  private cycleWatch(s: SessionView, dir: number) {
+  /** The follow camera picks its own knight: one in the thick of the fighting (of your own house after a last stand). */
+  private autoFollow(s: SessionView) {
     const me = this.localKnight();
-    const pool = s.knights.filter((k) => k.alive && (!me || this.spectating || k.team === me.team));
-    if (!pool.length) { this.watchId = -1; return; }
-    const i = pool.findIndex((k) => k.id === this.watchId);
-    this.watchId = pool[(i + dir + pool.length) % pool.length].id;
+    const house = me && !this.spectating ? me.team : -1;
+    const f = this.pickFocus(s);
+    let k = f ? s.knights[f.id] : null;
+    if (house >= 0 && (!k || k.team !== house)) k = s.knights.find((x) => x.alive && x.team === house) ?? null;
+    this.followId = k && k.alive ? k.id : -1;
   }
 
   // ======================================================================= frame
@@ -738,10 +739,9 @@ export class App implements HudHost, MenuHost {
     P.begin('hud');
     if (this.mode === 'battle') {
       const me = this.localKnight();
-      const watched = this.watchId >= 0 ? s.knights[this.watchId] : null;
+      const watched = this.followId >= 0 ? s.knights[this.followId] : null;
       const hf: HudFrame = {
-        s, cam: this.r.camera, localId: s.localId, spectating: this.spectating, watchId: this.specCam === 'follow' ? this.watchId : -1,
-        camLabel: this.specCam === 'director' ? 'The director chooses the view' : this.specCam === 'free' ? 'Free camera — WASD, mouse, Space/C' : 'Following',
+        s, cam: this.r.camera, localId: s.localId, spectating: this.spectating, camMode: this.specCam,
         heading: this.spectating || !me || !me.alive ? this.camHeading() : this.input.yaw,
         viewX: me && me.alive && !this.spectating ? me.x : watched && this.specCam === 'follow' ? watched.x : this.r.camera.position.x,
         viewZ: me && me.alive && !this.spectating ? me.z : watched && this.specCam === 'follow' ? watched.z : this.r.camera.position.z,
@@ -878,8 +878,8 @@ export class App implements HudHost, MenuHost {
     if (this.spectating || lastStandOut) {
       if (this.specCam === 'director') { rig.updateDirector(dt, getK, () => this.pickFocus(s), fov, s.map.camera); return; }
       if (this.specCam === 'follow') {
-        let k = this.watchId >= 0 ? s.knights[this.watchId] : null;
-        if (!k || !k.alive) { this.cycleWatch(s, 1); k = this.watchId >= 0 ? s.knights[this.watchId] : null; }
+        let k = this.followId >= 0 ? s.knights[this.followId] : null;
+        if (!k || !k.alive) { this.autoFollow(s); k = this.followId >= 0 ? s.knights[this.followId] : null; }
         if (k) {
           if (this.input.locked) { rig.freeYaw = this.input.yaw; rig.freePitch = clamp(this.input.pitch, -1.2, 0.6); }
           else { rig.freeYaw += dt * 0.12; }

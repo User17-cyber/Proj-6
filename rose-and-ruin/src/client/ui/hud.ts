@@ -34,8 +34,8 @@ export interface HudFrame {
   cam: THREE.PerspectiveCamera;
   localId: number;
   spectating: boolean;
-  watchId: number;
-  camLabel: string;
+  /** the spectator camera's mode (director, follow, free) */
+  camMode: 'director' | 'follow' | 'free';
   heading: number;
   viewX: number; viewZ: number;
   timeScale: number;
@@ -461,7 +461,6 @@ export class Hud implements HudSink {
     this.s = s;
     const K = s.knights;
     const me = f.localId >= 0 ? K[f.localId] : null;
-    const watched = f.watchId >= 0 ? K[f.watchId] : null;
     const showPlayerHud = !!me && me.alive && !f.spectating;
     this.vitals.classList.toggle('hidden', !showPlayerHud);
     this.abil.classList.toggle('hidden', !showPlayerHud);
@@ -474,7 +473,7 @@ export class Hud implements HudSink {
     this.miniT -= dt;
     if (this.minimap && this.miniT <= 0) {
       this.miniT = 1 / 20;
-      const team = me ? me.team : watched ? watched.team : 0;
+      const team = me ? me.team : 0;
       this.minimap.draw(f.viewX, f.viewZ, f.heading, team, K, s.objectives, me && me.alive ? f.localId : -1, f.spectating);
     }
     this.plateT -= dt;
@@ -501,8 +500,12 @@ export class Hud implements HudSink {
     // spectator bar
     if (f.spectating || (me && !me.alive && !this.deathOpen && this.deadSince >= 0 && me.respawnT > 900)) {
       this.spec.classList.remove('hidden');
-      const who = watched ? `<span style="color:${TEAM_CSS_LIGHT[watched.team]}">${esc(watched.name)}</span> · ${esc(CLASSES[watched.cls].name)} · ${Math.max(0, Math.round(watched.hp))} vigour` : esc(f.camLabel);
-      const html = `<div class="who">${who}</div><div class="keys"><kbd>1</kbd> director <kbd>2</kbd> follow <kbd>3</kbd> free <kbd>←</kbd><kbd>→</kbd> knight <kbd>-</kbd><kbd>+</kbd> pace ×${f.timeScale.toFixed(2).replace(/\.?0+$/, '')}${s.paused ? ' · paused' : ''} <kbd>P</kbd> pause <kbd>Tab</kbd> roll <kbd>Esc</kbd> menu</div>`;
+      // camera modes as a row of keyed chips, the active one lit; then pace and pause; then the rest, quietly
+      const cams: [string, string, string][] = [['1', 'director', 'Director'], ['2', 'follow', 'Follow'], ['3', 'free', 'Free']];
+      const pace = f.timeScale.toFixed(2).replace(/\.?0+$/, '');
+      const html = `<div class="cams">${cams.map(([k, m, n]) => `<span class="cam${f.camMode === m ? ' on' : ''}"><kbd>${k}</kbd>${n}</span>`).join('')}</div>`
+        + (f.online ? '' : `<div class="pace"><kbd>-</kbd><b>×${pace}</b><kbd>+</kbd>${s.paused ? '<i>Paused</i>' : ''}</div>`)
+        + `<div class="keys">${f.online ? '' : '<kbd>P</kbd> pause '}<kbd>Tab</kbd> roll <kbd>Esc</kbd> menu${f.camMode === 'free' ? ' · <kbd>WASD</kbd> fly' : ''}</div>`;
       if (this.spec.dataset.h !== html) { this.spec.innerHTML = html; this.spec.dataset.h = html; }
     } else this.spec.classList.add('hidden');
     // death screen; in single combat the same knight menu opens after every round, won or lost
@@ -720,9 +723,10 @@ export class Hud implements HudSink {
     const max = f.spectating ? 6 : 16;
     for (const k of K) {
       if (!k.alive || k.id === f.localId) continue;
-      if (f.spectating && k.id === f.watchId) continue;
       const dx = k.x - cam.position.x, dy = k.y + 1.7 - cam.position.y, dz = k.z - cam.position.z;
       const d = Math.hypot(dx, dy, dz);
+      // a spectator's camera rides close behind its knight: no plate in the middle of the view
+      if (f.spectating && d < 5) continue;
       const ally = k.team === team;
       const facing = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / (d || 1);
       // allies near the crosshair; enemies when close or under the crosshair

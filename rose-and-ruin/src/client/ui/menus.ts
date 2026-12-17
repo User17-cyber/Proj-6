@@ -64,6 +64,8 @@ export class Menus {
   private attractCaption: HTMLElement | null = null;
   private loadoutCls: ClassId;
   private loadoutTeam: Team | -1;
+  /** the setup sheet's 'More rules' fold, remembered while the menus are open */
+  private setupMore = false;
   private onCloseOverlay: (() => void) | null = null;
 
   constructor(ui: HTMLElement, private host: MenuHost, private prefs: Prefs) {
@@ -88,17 +90,18 @@ export class Menus {
   // ------------------------------------------------------------------ main
   showMain(caption?: { place: string; when: string }) {
     const s = el('screen menu-main');
-    const items: [string, string, string, string][] = [
-      ['battle', 'Take the Field', 'Fight at the head of a host of knights', 'battle'],
-      ['spectate', 'Watch the Battle', 'Start a battle of bots alone and witness it', 'spectate'],
-      ['multiplayer', 'Join a Muster', 'Fight alongside and against other players', 'mp'],
-      ['armoury', 'The Armoury', 'Eight orders of knighthood and their arms', 'armoury'],
-      ['codex', 'Codex of Arms', 'Controls, and the art of the fight', 'codex'],
-      ['settings', 'Settings', 'Graphics, sound and controls', 'settings'],
+    // one clear first choice, two other ways in, and the reference pages in a quiet row beneath
+    const primary: [string, string, string, string] = ['battle', 'Take the Field', 'Fight at the head of a host of knights', 'battle'];
+    const second: [string, string, string, string][] = [
+      ['spectate', 'Watch the Battle', 'A battle of bots alone, to witness', 'spectate'],
+      ['multiplayer', 'Join a Muster', 'Fight with and against other players', 'mp'],
     ];
+    const util: [string, string, string][] = [['armoury', 'Armoury', 'armoury'], ['codex', 'Codex', 'codex'], ['settings', 'Settings', 'settings']];
+    const item = ([ic, name, sub, a]: [string, string, string, string], cls = '') => `<button class="menu-item ${cls}" data-a="${a}">${icon(ic)}${name}<small>${sub}</small></button>`;
     s.innerHTML = `<div class="side">
       <div class="logo"><h1 class="gold-text">Rose <span class="amp">&amp;</span> Ruin</h1><div class="tag">The Wars of the Roses · 1455 – 1487</div></div>
-      <div class="menu-list">${items.map(([ic, name, sub, a]) => `<button class="menu-item" data-a="${a}">${icon(ic)}${name}<small>${sub}</small></button>`).join('')}</div>
+      <div class="menu-list">${item(primary, 'primary')}${second.map((i) => item(i)).join('')}
+        <div class="menu-util">${util.map(([ic, name, a]) => `<button class="menu-util-btn" data-a="${a}">${icon(ic)}<span>${name}</span></button>`).join('')}</div></div>
       <div class="menu-foot">${touchOnly() ? '<b style="color:var(--gold-hi)">Fighting needs a mouse and keyboard; on this device you can watch the battles.</b><br>' : ''}${esc(TEAM_HOUSE[0])} · <i>${TEAM_MOTTO[0]}</i><br>${esc(TEAM_HOUSE[1])} · <i>${TEAM_MOTTO[1]}</i></div>
     </div><div class="menu-caption"><div class="place"></div><div class="when"></div></div>`;
     s.querySelector('.menu-list')!.addEventListener('click', (e) => {
@@ -135,24 +138,34 @@ export class Menus {
       const duel = m.mode === 'duel';
       const seg = (key: string, opts: [string | number, string][], cur: string | number) =>
         `<div class="seg" data-k="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      const maps = duel ? ARENA_MAPS : CASTLES;
+      const summary = [MODE_INFO[m.mode].name, duel ? `first to ${m.rounds ?? 5}` : `${m.teamSize} a side`, `${DIFFICULTY_NAMES[m.difficulty]} foes`].join(' · ');
       sheet.innerHTML = `
         <div class="sheet-head"><h2 class="gold-text">${spectate ? 'Witness a Battle' : 'Muster for Battle'}</h2><button class="close-x" data-a="back" aria-label="Close">×</button></div>
-        <div class="sheet-body">
-          <div class="maps">${(duel ? ARENA_MAPS : CASTLES).map((d) => `<button class="mapcard ${d.id === m.mapId ? 'sel' : ''}" data-map="${d.id}">${mapPreview(d)}<div class="meta"><div class="nm">${esc(d.name)}</div><div class="loc">${esc(d.location)} · ${esc(d.year)}</div></div></button>`).join('')}</div>
-          <div class="map-blurb parchment"><b>${esc(def.name)}</b> — ${esc(def.blurb)}<br><i style="font-size:14px;color:var(--ink-soft)">${esc(def.history)}</i></div>
-          <div class="opts">
+        <div class="sheet-body setup">
+          <div class="setup-side">
             <div class="opt"><label>Manner of battle</label>${seg('mode', [['battle', 'Pitched'], ['conquest', 'Conquest'], ['laststand', 'Last Stand'], ['duel', 'Single Combat']], m.mode)}<div class="hint">${MODE_INFO[m.mode].text}</div></div>
             ${duel ? `<div class="opt"><label>First to</label>${seg('rounds', [[3, '3 rounds'], [5, '5 rounds'], [10, '10 rounds']], m.rounds ?? 5)}</div>
-            <div class="opt"><label>Your foe</label><select class="textin" data-k="duelFoe" style="color:var(--parch)"><option value="random" ${(m.duelFoe ?? 'random') === 'random' ? 'selected' : ''}>Any order (changes each round)</option>${CLASS_IDS.map((c) => `<option value="${c}" ${m.duelFoe === c ? 'selected' : ''}>${esc(CLASSES[c].name)}, ${esc(CLASSES[c].title)}</option>`).join('')}</select></div>` : ''}
-            ${duel ? '' : `<div class="opt"><label>Knights per house</label><div class="range"><input type="range" min="5" max="100" step="1" value="${m.teamSize}" data-k="teamSize"><output>${m.teamSize}</output></div><div class="hint">${m.teamSize * 2} knights on the field. Larger hosts ask more of your machine.</div></div>`}
+            <div class="opt"><label>Your foe</label><select class="textin" data-k="duelFoe" style="color:var(--parch)"><option value="random" ${(m.duelFoe ?? 'random') === 'random' ? 'selected' : ''}>Any order (changes each round)</option>${CLASS_IDS.map((c) => `<option value="${c}" ${m.duelFoe === c ? 'selected' : ''}>${esc(CLASSES[c].name)}, ${esc(CLASSES[c].title)}</option>`).join('')}</select></div>`
+            : `<div class="opt"><label>Knights per house</label><div class="range"><input type="range" min="5" max="100" step="1" value="${m.teamSize}" data-k="teamSize"><output>${m.teamSize}</output></div><div class="hint">${m.teamSize * 2} on the field. Larger hosts ask more of your machine.</div></div>`}
             <div class="opt"><label>Foes' prowess</label>${seg('difficulty', DIFFICULTY_NAMES.map((n, i) => [i, n] as [number, string]), m.difficulty)}</div>
             ${spectate ? '' : `<div class="opt"><label>Your house</label>${seg('team', [[0, 'Lancaster'], [1, 'York'], [-1, 'Either']], this.loadoutTeam)}</div>`}
-            ${duel ? '' : `<div class="opt"><label>Time limit</label>${seg('timeLimit', [[600, '10 min'], [900, '15 min'], [1200, '20 min'], [1800, '30 min']], m.timeLimit)}</div>`}
-            ${m.mode === 'laststand' || duel ? '' : `<div class="opt"><label>Reserves</label>${seg('ticketScale', [[3, 'Few'], [5, 'Many'], [8, 'Vast']], m.ticketScale)}</div>`}
-            ${duel ? '' : `<div class="opt"><label>Friendly fire</label>${seg('friendlyFire', [['false', 'Off'], ['true', 'On']], String(m.friendlyFire))}</div>`}
+            ${duel ? '' : `<details class="more"${this.setupMore ? ' open' : ''}><summary>More rules</summary>
+              <div class="opt"><label>Time limit</label>${seg('timeLimit', [[600, '10 min'], [900, '15 min'], [1200, '20 min'], [1800, '30 min']], m.timeLimit)}</div>
+              ${m.mode === 'laststand' ? '' : `<div class="opt"><label>Reserves</label>${seg('ticketScale', [[3, 'Few'], [5, 'Many'], [8, 'Vast']], m.ticketScale)}</div>`}
+              <div class="opt"><label>Friendly fire</label>${seg('friendlyFire', [['false', 'Off'], ['true', 'On']], String(m.friendlyFire))}</div>
+            </details>`}
+          </div>
+          <div class="setup-maps">
+            <div class="setup-pick"><div class="pick-art">${mapPreview(def)}</div><div class="pick-text"><div class="nm">${esc(def.name)}</div><div class="loc">${esc(def.location)} · ${esc(def.year)}</div><p>${esc(def.blurb)}</p></div></div>
+            <label class="setup-label">${duel ? 'Arena' : 'Castle'} <span>${maps.length} to choose from</span></label>
+            <div class="maps compact">${maps.map((d) => `<button class="mapcard ${d.id === m.mapId ? 'sel' : ''}" data-map="${d.id}" title="${esc(d.name)} · ${esc(d.location)}">${mapPreview(d)}<div class="meta"><div class="nm">${esc(d.name)}</div><div class="loc">${esc(d.year)}</div></div></button>`).join('')}</div>
           </div>
         </div>
-        <div class="sheet-foot"><button class="btn iron" data-a="back">Back</button><button class="btn" data-a="go">${spectate ? 'Watch the Battle' : 'Choose Your Knight'}</button></div>`;
+        <div class="sheet-foot"><button class="btn iron" data-a="back">Back</button><div class="setup-summary">${esc(def.name)} · ${esc(summary)}</div><button class="btn" data-a="go">${spectate ? 'Watch the Battle' : 'Choose Your Knight'}</button></div>`;
+      sheet.querySelector('details.more')?.addEventListener('toggle', (e) => { this.setupMore = (e.target as HTMLDetailsElement).open; });
+      // keep the chosen castle in view in its list
+      (sheet.querySelector('.mapcard.sel') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
     };
     render();
     sheet.addEventListener('click', (e) => {
@@ -196,7 +209,9 @@ export class Menus {
       if (t.dataset.k === 'teamSize') {
         m.teamSize = Number(t.value);
         (t.nextElementSibling as HTMLElement).textContent = t.value;
-        (t.parentElement!.nextElementSibling as HTMLElement).textContent = `${m.teamSize * 2} knights on the field. Larger hosts ask more of your machine.`;
+        (t.parentElement!.nextElementSibling as HTMLElement).textContent = `${m.teamSize * 2} on the field. Larger hosts ask more of your machine.`;
+        const sum = sheet.querySelector('.setup-summary');
+        if (sum) sum.textContent = sum.textContent!.replace(/\d+ a side/, `${m.teamSize} a side`);
       }
     });
     this.mount(wrap);
@@ -473,7 +488,7 @@ export class Menus {
           <div><span>Speak (multiplayer)</span><kbd>Enter</kbd></div>
           <div><span>Respite (pause)</span><kbd>Esc</kbd></div>
           <div><span>Spectator: director / follow / free</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span></div>
-          <div><span>Spectator: next knight · pace</span><span><kbd>←</kbd><kbd>→</kbd><kbd>-</kbd><kbd>+</kbd></span></div>
+          <div><span>Spectator: pace · pause</span><span><kbd>-</kbd><kbd>+</kbd><kbd>P</kbd></span></div>
         </div>
         <div class="tips">
           <h4>The guard</h4>Hold the right mouse button to raise your guard toward where you look. A guard turns a blow aside at the cost of stamina; heavy blows cost more. A shield guards a wider arc and stops arrows.

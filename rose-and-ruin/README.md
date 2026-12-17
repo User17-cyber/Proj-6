@@ -73,8 +73,7 @@ In bot-versus-bot tests with the same reflexes and accuracy, Legend tactics won 
 | Chat (multiplayer) | Enter |
 | Menu, pause and leave the battle (any time) | Esc or P |
 | Choose a knight (death screen, armoury, between duel rounds) | 1–9, 0, then Shift+1–9, 0, then Alt+1–4 (the orders are listed from least to most renown) |
-| Spectator: director / follow / free camera | 1 / 2 / 3 |
-| Spectator: previous / next knight | ← / → |
+| Spectator: director / follow / free camera (follow rides with a knight in the thick of the fighting) | 1 / 2 / 3 |
 | Spectator: slower / faster, pause | − / +, P |
 
 You can leave a battle at any moment: Esc opens the menu with **Leave the Battle** whether you are fighting, mustering, fallen or watching; the death screen has its own **Leave the Battle** button; and a castle that is still loading can be abandoned with **Turn Back**.

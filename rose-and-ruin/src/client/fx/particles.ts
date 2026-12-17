@@ -37,8 +37,9 @@ attribute vec4 iPos;    // xyz, size
 attribute vec4 iColor;  // rgba
 attribute vec4 iMisc;   // rot, frame, stretch, kind
 attribute vec3 iVel;
-varying vec2 vUv; varying vec4 vColor; varying float vKind;
+varying vec2 vUv; varying vec4 vColor; varying float vKind; varying float vFog;
 uniform vec3 uCamRight; uniform vec3 uCamUp;
+uniform float uFogDensity; uniform float uFogFalloff; uniform float uFogBase;
 void main() {
   vec2 q = position.xy;
   float c = cos(iMisc.x), s = sin(iMisc.x);
@@ -57,15 +58,26 @@ void main() {
   vUv = (vec2(mod(fr, 4.0), 1.0 - floor(fr / 4.0)) + (q * 0.5 + 0.5) * vec2(1.0, 1.0)) / vec2(4.0, 2.0);
   vUv.y = vUv.y - 0.5 * 0.0;
   vColor = iColor; vKind = iMisc.w;
+  // the same height fog as the world, so far smoke, dust and sparks sink into the air
+  vec3 rd = wp - cameraPosition; float dist = length(rd); rd /= max(dist, 1e-4);
+  float a = uFogDensity * exp(-uFogFalloff * (cameraPosition.y - uFogBase));
+  float by = uFogFalloff * rd.y;
+  float amt = abs(by) > 1e-4 ? a * (1.0 - exp(-by * dist)) / by : a * dist;
+  vFog = 1.0 - exp(-max(amt, 0.0));
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const FRAG = /* glsl */ `
-uniform sampler2D uTex; uniform vec3 uAmbient;
-varying vec2 vUv; varying vec4 vColor; varying float vKind;
+uniform sampler2D uTex; uniform vec3 uAmbient; uniform vec3 uFogColor;
+varying vec2 vUv; varying vec4 vColor; varying float vKind; varying float vFog;
 void main() {
   vec4 t = texture2D(uTex, vUv);
   vec4 c = vColor * t;
   if (c.a < 0.004) discard;
+#ifdef ADDITIVE
+  c.rgb *= 1.0 - vFog;
+#else
+  c.rgb = mix(c.rgb, uFogColor, vFog);
+#endif
   gl_FragColor = c;
 }`;
 
@@ -88,7 +100,8 @@ class Pool {
     this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: { ...uni, uTex: { value: tex } },
+      uniforms: { ...uni, uTex: { value: tex }, uFogColor: G.uFogColor, uFogDensity: G.uFogDensity, uFogFalloff: G.uFogFalloff, uFogBase: G.uFogBase },
+      defines: additive ? { ADDITIVE: '' } : {},
       transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
@@ -180,6 +193,25 @@ export class Particles {
     }
     this.spawn(PK.Mist, x, y, z, 0, 0, 0, 0.09, big ? 0.5 : 0.3, [4, 3, 1.8, 0.9]);
     this.spawn(PK.Fire, x, y, z, 0, 0, 0, 0.06, big ? 0.35 : 0.22, [5, 3.4, 1.6, 1]);
+  }
+
+  /** A blow landing on plate: a few short, hot sparks thrown off along the glance. */
+  glance(x: number, y: number, z: number, dx: number, dz: number, heavy: boolean) {
+    const n = heavy ? 12 : 6;
+    for (let i = 0; i < n; i++) {
+      const s = 2 + Math.random() * (heavy ? 5 : 3);
+      this.spawn(PK.Spark, x, y, z, dx * s + (Math.random() - 0.5) * 3.5, 0.8 + Math.random() * 2.2, dz * s + (Math.random() - 0.5) * 3.5, 0.14 + Math.random() * 0.22, 0.01 + Math.random() * 0.008, [3.0, 1.8, 0.75, 1], { grav: 9.8, drag: 1.2 });
+    }
+    this.spawn(PK.Fire, x, y, z, 0, 0, 0, 0.05, heavy ? 0.22 : 0.14, [3.6, 2.6, 1.4, 0.8]);
+  }
+
+  /** The thud of a man going down: a low skirt of dust and torn turf around him. */
+  fallDust(x: number, y: number, z: number, heavy: boolean, color: [number, number, number] = [0.42, 0.37, 0.3]) {
+    const n = heavy ? 9 : 5;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6, s = 1.2 + Math.random() * 1.6;
+      this.spawn(PK.Dust, x + Math.cos(a) * 0.35, y + 0.08, z + Math.sin(a) * 0.35, Math.cos(a) * s, 0.15 + Math.random() * 0.35, Math.sin(a) * s, 0.9 + Math.random() * 0.8, 0.3 + Math.random() * 0.25, [color[0], color[1], color[2], 0.28], { grow: 0.9, drag: 2.4, spin: (Math.random() - 0.5) * 0.6 });
+    }
   }
 
   /** A shield bursting: painted boards and splinters thrown out and falling. */

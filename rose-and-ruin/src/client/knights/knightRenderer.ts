@@ -224,6 +224,23 @@ vec3 rrFace(vec3 col, inout float rough) {
   return col;
 }`;
 
+/**
+ * Silhouette light: sky light grazing the edges of a figure, and the sun's glow around a man
+ * standing against it. Fresnel-weighted, so it only shows at the outline and keeps the press
+ * of a melee readable against turf and stone. Uses the world fog's sky and sun colours.
+ */
+const RIM_GLSL = (blood: string) => /* glsl */ `
+{
+  vec3 rrV = normalize(vViewPosition);
+  float rrFr = pow(1.0 - saturate(dot(normal, rrV)), 3.0);
+  vec3 rrSv = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+  float rrBack = pow(saturate(dot(rrSv, -rrV) * 0.5 + 0.5), 4.0);
+  float rrUp = saturate(normal.y * 0.5 + 0.6);
+  vec3 rrRim = (uFogColor * 0.16 * rrUp + uFogSun * rrBack * 0.55) * rrFr * (1.0 - ${blood} * 0.75);
+  outgoingLight += rrRim * (diffuseColor.rgb * 0.8 + 0.2);
+}
+#include <opaque_fragment>`;
+
 const uberPatch: Patch = (s) => {
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nflat varying float vMat; flat varying vec4 vLook; flat varying float vTeam; varying vec3 vObj; varying vec2 vWear; varying vec2 vUvK;')
@@ -273,6 +290,7 @@ const uberPatch: Patch = (s) => {
 }
 #include <aomap_fragment>`)
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n radiance *= rrEnv;\n#endif')
+    .replace('#include <opaque_fragment>', RIM_GLSL('rrBlood'))
     .replace('#include <dithering_fragment>', `#include <dithering_fragment>
 if (uKnDebug == 1) gl_FragColor = vec4(diffuseColor.rgb, 1.0);
 if (uKnDebug == 2) gl_FragColor = vec4(vec3(rrNrmS.a), 1.0);
@@ -298,7 +316,8 @@ const heraldPatch: Patch = (s) => {
   float mudN = vnoiseP(o.xz * 0.7 + o.y * 0.4 + 3.0, vec2(1e4));
   float mud = smoothstep(1.0 - vWearH.y * 0.6, 1.0 - vWearH.y * 0.6 + 0.25, mudN) * vWearH.y;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.1, 0.07), mud * 0.7);
-}`);
+}`)
+    .replace('#include <opaque_fragment>', RIM_GLSL('rrBloodH'));
 };
 
 // ------------------------------------------------------------------ geometry

@@ -20,6 +20,8 @@ export const G = {
   uFogBase: { value: 0 },
   uSunDir: { value: new THREE.Vector3(0.5, 0.5, 0.2).normalize() },
   uCamPos: { value: new THREE.Vector3() },
+  /** drifting cloud shadows on the sunlight: strength (0 = none), feature scale (1/m), drift speed (m/s), cloud height (m) */
+  uCloud: { value: new THREE.Vector4(0, 1 / 240, 7, 900) },
 };
 
 const FOG_PARS_FRAG = /* glsl */ `
@@ -34,6 +36,32 @@ vec3 rrFog(vec3 col, vec3 wp) {
   float sun = pow(max(dot(rd, uSunDir), 0.0), 7.0);
   return mix(col, mix(uFogColor, uFogSun, sun * 0.8), f);
 }
+`;
+// Cloud shadows: the sun's light (only the sun's) is dimmed where it passes through drifting
+// cloud. The cloud field is projected along the sun, so a shadow falls across a wall, the
+// ground and the men before it alike. Standard materials only (all lit world materials).
+const CLOUD_PARS_FRAG = /* glsl */ `
+uniform vec4 uCloud; uniform float uRRTime; uniform vec2 uRRWind;
+float rrHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rrVN(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rrHash(i), rrHash(i + vec2(1, 0)), f.x), mix(rrHash(i + vec2(0, 1)), rrHash(i + vec2(1, 1)), f.x), f.y);
+}
+float rrCloudShade(vec3 wp) {
+  if (uCloud.x <= 0.0) return 1.0;
+  vec2 p = wp.xz + uSunDir.xz / max(uSunDir.y, 0.2) * (uCloud.w - wp.y) - uRRWind * uRRTime * uCloud.z;
+  p *= uCloud.y;
+  float n = rrVN(p) * 0.62 + rrVN(p * 2.3 + 17.0) * 0.28 + rrVN(p * 5.1 + 3.0) * 0.1;
+  return 1.0 - uCloud.x * smoothstep(0.5, 0.74, n);
+}
+void RE_Direct_RR(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  IncidentLight dl = directLight;
+  // point lights (fires) are untouched: only light arriving along the sun is shaded
+  if (dot(dl.direction, normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)) > 0.995) dl.color *= rrCloudShade(vRRWorld);
+  RE_Direct_Physical(dl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_RR
 `;
 const WORLD_VARY = /* glsl */ `varying vec3 vRRWorld;`;
 const WORLD_CALC = /* glsl */ `
@@ -57,11 +85,15 @@ function fogPatch(s: Shader) {
   s.uniforms.uFogFalloff = G.uFogFalloff;
   s.uniforms.uFogBase = G.uFogBase;
   s.uniforms.uSunDir = G.uSunDir;
+  s.uniforms.uCloud = G.uCloud;
+  s.uniforms.uRRTime = G.uTime;
+  s.uniforms.uRRWind = G.uWindDir;
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\n' + WORLD_VARY)
     .replace('#include <project_vertex>', '#include <project_vertex>\n' + WORLD_CALC);
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', '#include <common>\n' + FOG_PARS_FRAG)
+    .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + CLOUD_PARS_FRAG)
     .replace('#include <fog_fragment>', 'gl_FragColor.rgb = rrFog(gl_FragColor.rgb, vRRWorld);');
 }
 

@@ -4,7 +4,7 @@
 import { Act, Btn, GRAVITY } from '../types';
 import { ABILITIES } from '../data/classes';
 import { ARROW } from '../data/weapons';
-import { clamp, approach, approachAngle } from '../math';
+import { clamp, approachAngle } from '../math';
 import { Knight, KNIGHT_RADIUS } from './knight';
 import type { Match } from './match';
 import type { StaticWorld } from '../world/world';
@@ -351,12 +351,26 @@ export function movement(world: StaticWorld, k: Knight, dt: number, live: boolea
   }
   let overridden = false;
   if (k.act === Act.Ability && k.ovActive) { dvx = k.ovx; dvz = k.ovz; overridden = true; }
-  const accel = overridden ? 60 : k.onGround ? (ml > 0.1 ? 30 : 34) : 4;
-  k.vx = approach(k.vx, dvx, accel * dt);
-  k.vz = approach(k.vz, dvz, accel * dt);
-  // knockback impulse
+  // inertia: a heavier harness gathers and sheds speed more slowly; a man knocked off his feet
+  // slides on with the blow, one reeling from it finds his footing late
+  const inertia = 1 / (0.55 + 0.45 * k.def.mass);
+  let accel: number;
+  if (overridden) accel = 60;
+  else if (!k.onGround) accel = 4;
+  else if (k.act === Act.Knockdown) accel = 7;
+  else if (k.act === Act.Stagger || k.act === Act.Stun) accel = 16 * inertia;
+  else {
+    // pressing on along the way already going is gathered more gently than checking or turning
+    const along = k.vx * dvx + k.vz * dvz;
+    accel = (ml > 0.1 ? (along > 0 ? 26 : 36) : 34) * inertia;
+  }
+  // steer the velocity as one vector (per-axis easing bends a diagonal run into a dog-leg)
+  const ex = dvx - k.vx, ez = dvz - k.vz, el = Math.hypot(ex, ez), step = accel * dt;
+  if (el <= step) { k.vx = dvx; k.vz = dvz; } else { k.vx += (ex / el) * step; k.vz += (ez / el) * step; }
+  // knockback impulse: the same blow moves a light man further than a heavy one
   const pushDecay = Math.exp(-7 * dt);
-  const tvx = k.vx + k.pushX, tvz = k.vz + k.pushZ;
+  const pushK = 1 / Math.sqrt(k.def.mass);
+  const tvx = k.vx + k.pushX * pushK, tvz = k.vz + k.pushZ * pushK;
   k.pushX *= pushDecay; k.pushZ *= pushDecay;
   if (Math.abs(k.pushX) < 0.01) k.pushX = 0;
   if (Math.abs(k.pushZ) < 0.01) k.pushZ = 0;

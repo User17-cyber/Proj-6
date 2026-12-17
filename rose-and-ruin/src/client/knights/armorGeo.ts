@@ -60,6 +60,7 @@ export function shell(rings: Ring[], o: ShellOpts = {}): THREE.BufferGeometry {
     }
     return [x + (r.cx ?? 0), r.y, z + (r.cz ?? 0)];
   };
+  const desc = rings[rings.length - 1].y < rings[0].y;
   const layer = (inset: number, flip: boolean) => {
     const base = pos.length / 3;
     for (let i = 0; i < rings.length; i++) {
@@ -73,7 +74,8 @@ export function shell(rings: Ring[], o: ShellOpts = {}): THREE.BufferGeometry {
     }
     for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < segs; j++) {
       const a = base + i * cols + j, b = a + 1, c = a + cols, d = c + 1;
-      if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+      // faces point outward whichever way the rings are listed (top-down or bottom-up)
+      if (flip !== desc) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
     }
   };
   layer(0, false);
@@ -180,7 +182,9 @@ function disc(c: THREE.Vector3, toward: THREE.Vector3, r: number) {
 
 /** Surface of revolution around Y from a [radius, y] profile (domes, bowls, cups). */
 export function lathe(profile: [number, number][], segs = 28, scaleX = 1, scaleZ = 1, phi0 = 0, phiLen = Math.PI * 2): THREE.BufferGeometry {
-  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segs, phi0, phiLen);
+  // LatheGeometry faces outward only for a profile listed bottom-up; helmets are drawn top-down
+  const pts = profile[0][1] > profile[profile.length - 1][1] ? [...profile].reverse() : profile;
+  const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs, phi0, phiLen);
   g.scale(scaleX, 1, scaleZ);
   g.computeVertexNormals();
   return g;
